@@ -1,0 +1,486 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.model.Setoran
+import com.example.ui.MainViewModel
+import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.CardBorder
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.DarkBannerSurface
+import com.example.ui.theme.StatusDanger
+import com.example.ui.theme.StatusSelesai
+import com.example.ui.theme.TextSecondary
+import com.example.util.Formatters
+
+private val setoranMethods = listOf(
+    "Tunai" to "Tunai ke Kasir",
+    "Transfer BCA" to "Transfer BCA",
+    "Transfer BRI" to "Transfer BRI",
+    "QRIS" to "QRIS"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SetoranScreen(
+    viewModel: MainViewModel
+) {
+    val state by viewModel.setoranState.collectAsStateWithLifecycle()
+    var showCreateSheet by remember { mutableStateOf(false) }
+    var setoranToDelete by remember { mutableStateOf<Setoran?>(null) }
+    var showClearAllDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { showCreateSheet = true },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("Buat Setoran") },
+                modifier = Modifier.testTag("fab_create_setoran")
+            )
+        }
+    ) { innerPadding ->
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = { viewModel.loadSetoran(isPullRefresh = true) },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (state.isLoading) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 90.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = DarkBannerSurface
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = "Tagihan Setoran Belum Disetor (Basis Harga Beli)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.7f)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = Formatters.formatRupiah(state.belumDisetor),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Total wajib setor order selesai: ${Formatters.formatRupiah(state.completedBuyAmount)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Riwayat Setoran",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (state.list.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { showClearAllDialog = true },
+                                    modifier = Modifier.testTag("clear_all_setoran_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = StatusDanger,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Bersihkan", color = StatusDanger)
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.list.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Belum ada data setoran.", color = TextSecondary)
+                            }
+                        }
+                    } else {
+                        items(state.list, key = { it.id }) { setoran ->
+                            SetoranCard(
+                                setoran = setoran,
+                                onVerify = { viewModel.verifySetoran(setoran) },
+                                onDelete = { setoranToDelete = setoran }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateSheet) {
+        CreateSetoranBottomSheet(
+            suggestedAmount = state.belumDisetor,
+            onDismiss = { showCreateSheet = false },
+            onSubmit = { amount, method, depositorName, referenceNo, notes ->
+                showCreateSheet = false
+                viewModel.createSetoran(amount, method, depositorName, referenceNo, notes)
+            }
+        )
+    }
+
+    setoranToDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { setoranToDelete = null },
+            title = { Text("Hapus Setoran?") },
+            text = {
+                Text("Hapus catatan setoran ${item.depositCode} sebesar ${Formatters.formatRupiah(item.amount)}?")
+            },
+            dismissButton = {
+                TextButton(onClick = { setoranToDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusDanger),
+                    onClick = {
+                        val target = item
+                        setoranToDelete = null
+                        viewModel.deleteSetoran(target)
+                    },
+                    modifier = Modifier.testTag("confirm_delete_setoran")
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            }
+        )
+    }
+
+    if (showClearAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearAllDialog = false },
+            title = { Text("Bersihkan Semua Setoran?") },
+            text = { Text("Seluruh riwayat setoran akan dihapus permanen. Lanjutkan?") },
+            dismissButton = {
+                TextButton(onClick = { showClearAllDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusDanger),
+                    onClick = {
+                        showClearAllDialog = false
+                        viewModel.clearAllSetoran()
+                    },
+                    modifier = Modifier.testTag("confirm_clear_all_setoran")
+                ) {
+                    Text("Bersihkan Semua")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SetoranCard(
+    setoran: Setoran,
+    onVerify: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val isVerified = setoran.status == "terverifikasi"
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("setoran_card_${setoran.id}"),
+        shape = RoundedCornerShape(14.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CardBorder)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${setoran.depositCode} · ${setoran.depositDate}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Text(
+                    text = if (isVerified) "TERVERIFIKASI" else "MENUNGGU",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isVerified) StatusSelesai else AmberPrimary
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = Formatters.formatRupiah(setoran.amount),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${setoran.depositorName} · ${setoran.method}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+            if (setoran.referenceNo.isNotEmpty()) {
+                Text(
+                    text = "Ref: ${setoran.referenceNo}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!isVerified) {
+                    OutlinedButton(
+                        onClick = onVerify,
+                        modifier = Modifier.testTag("verify_setoran_${setoran.id}")
+                    ) {
+                        Text("Verifikasi")
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_setoran_${setoran.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = null,
+                        tint = StatusDanger,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.action_delete), color = StatusDanger)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateSetoranBottomSheet(
+    suggestedAmount: Int,
+    onDismiss: () -> Unit,
+    onSubmit: (amount: Int, method: String, depositorName: String, referenceNo: String, notes: String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var amountText by remember(suggestedAmount) {
+        mutableStateOf(if (suggestedAmount > 0) suggestedAmount.toString() else "")
+    }
+    var method by remember { mutableStateOf("Transfer BCA") }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var depositorName by remember { mutableStateOf("") }
+    var referenceNo by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardSurface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+        ) {
+            Text(
+                text = "Catat Setoran Baru",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Nominal diambil dari harga beli order selesai",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter { ch -> ch.isDigit() } },
+                label = { Text("Nominal Setoran - Harga Beli (Rp)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("setoran_amount_input")
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ExposedDropdownMenuBox(
+                expanded = methodExpanded,
+                onExpandedChange = { methodExpanded = !methodExpanded }
+            ) {
+                val selectedLabel = setoranMethods.firstOrNull { it.first == method }?.second ?: method
+                OutlinedTextField(
+                    value = selectedLabel,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Metode Setoran") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                        .testTag("setoran_method_dropdown")
+                )
+                ExposedDropdownMenu(
+                    expanded = methodExpanded,
+                    onDismissRequest = { methodExpanded = false }
+                ) {
+                    setoranMethods.forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                method = value
+                                methodExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = depositorName,
+                onValueChange = { depositorName = it },
+                label = { Text("Nama Penyetor / Kurir") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("setoran_depositor_input")
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = referenceNo,
+                onValueChange = { referenceNo = it },
+                label = { Text("No. Referensi / Bukti (Opsional)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("setoran_reference_input")
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Catatan Setoran") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("setoran_notes_input")
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    val amount = amountText.trim().toIntOrNull() ?: 0
+                    val name = depositorName.trim()
+                    if (amount > 0 && name.isNotEmpty()) {
+                        onSubmit(amount, method, name, referenceNo.trim(), notes.trim())
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("submit_setoran_button")
+            ) {
+                Text("Simpan Setoran")
+            }
+        }
+    }
+}

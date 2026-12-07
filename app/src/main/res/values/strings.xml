@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">SawitNiaga Admin</string>
+    <string name="tab_orders">Orderan</string>
+    <string name="tab_reports">Laporan</string>
+    <string name="tab_setoran">Setoran</string>
+    <string name="tab_products">Produk</string>
+    <string name="title_orders">Orderan Masuk</string>
+    <string name="title_reports">Laporan Orderan</string>
+    <string name="title_setoran">Menu Setoran</string>
+    <string name="title_products">Produk Minyak</string>
+    <string name="notif_channel_id">sawitniaga_orders</string>
+    <string name="notif_channel_name">Notifikasi Orderan Masuk</string>
+    <string name="notif_channel_desc">Pemberitahuan otomatis saat order minyak goreng baru masuk</string>
+    <string name="notif_sheet_title">Notifikasi Masuk</string>
+    <string name="notif_mark_read">Tandai Dibaca</string>
+    <string name="notif_empty">Belum ada notifikasi.</string>
+    <string name="server_dialog_title">Alamat Server Flask</string>
+    <string name="server_url_label">Base URL API</string>
+    <string name="server_url_hint">http://10.0.2.2:5000</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_retry">Coba Lagi</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_delete_all">Hapus Semua</string>
+    <string name="action_edit">Edit</string>
+</resources>

@@ -1,0 +1,505 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.ServerPreferences
+import com.example.data.model.AppNotification
+import com.example.data.model.Order
+import com.example.data.model.OrderReport
+import com.example.data.model.Product
+import com.example.data.model.Setoran
+import com.example.data.remote.SawitApiService
+import com.example.util.Formatters
+import com.example.util.NotificationHelper
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+enum class AdminTab(val index: Int) {
+    ORDERS(0),
+    REPORTS(1),
+    SETORAN(2),
+    PRODUCTS(3)
+}
+
+data class OrdersUiState(
+    val selectedStatus: String = "semua",
+    val orders: List<Order> = emptyList(),
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val error: String? = null
+)
+
+data class ReportsUiState(
+    val period: String = "semua",
+    val report: OrderReport? = null,
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val error: String? = null
+)
+
+data class SetoranUiState(
+    val list: List<Setoran> = emptyList(),
+    val belumDisetor: Int = 0,
+    val completedBuyAmount: Int = 0,
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val error: String? = null
+)
+
+data class ProductsUiState(
+    val products: List<Product> = emptyList(),
+    val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val error: String? = null
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val preferences = ServerPreferences(application)
+    private val api = SawitApiService()
+
+    private val _activeTab = MutableStateFlow(AdminTab.ORDERS)
+    val activeTab: StateFlow<AdminTab> = _activeTab.asStateFlow()
+
+    private val _baseUrl = MutableStateFlow(SawitApiService.DEFAULT_BASE_URL)
+    val baseUrl: StateFlow<String> = _baseUrl.asStateFlow()
+
+    private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
+    val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
+
+    private val _ordersState = MutableStateFlow(OrdersUiState())
+    val ordersState: StateFlow<OrdersUiState> = _ordersState.asStateFlow()
+
+    private val _reportsState = MutableStateFlow(ReportsUiState())
+    val reportsState: StateFlow<ReportsUiState> = _reportsState.asStateFlow()
+
+    private val _setoranState = MutableStateFlow(SetoranUiState())
+    val setoranState: StateFlow<SetoranUiState> = _setoranState.asStateFlow()
+
+    private val _productsState = MutableStateFlow(ProductsUiState())
+    val productsState: StateFlow<ProductsUiState> = _productsState.asStateFlow()
+
+    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+    private var lastSeenNotifId = 0
+
+    init {
+        viewModelScope.launch {
+            val savedUrl = preferences.baseUrlFlow.first()
+            _baseUrl.value = savedUrl
+            api.updateBaseUrl(savedUrl)
+
+            pollNotifications(initial = true)
+            loadOrders()
+            loadReports()
+            loadSetoran()
+            loadProducts()
+
+            launch {
+                while (isActive) {
+                    delay(8_000)
+                    pollNotifications(initial = false)
+                }
+            }
+
+            launch {
+                while (isActive) {
+                    delay(10_000)
+                    loadOrders(silent = true)
+                }
+            }
+        }
+    }
+
+    fun selectTab(tab: AdminTab) {
+        _activeTab.value = tab
+        when (tab) {
+            AdminTab.ORDERS -> loadOrders(silent = _ordersState.value.orders.isNotEmpty())
+            AdminTab.REPORTS -> loadReports(silent = _reportsState.value.report != null)
+            AdminTab.SETORAN -> loadSetoran(silent = _setoranState.value.list.isNotEmpty())
+            AdminTab.PRODUCTS -> loadProducts(silent = _productsState.value.products.isNotEmpty())
+        }
+    }
+
+    fun updateServerUrl(rawUrl: String) {
+        viewModelScope.launch {
+            val clean = SawitApiService.sanitizeUrl(rawUrl)
+            preferences.saveBaseUrl(clean)
+            api.updateBaseUrl(clean)
+            _baseUrl.value = clean
+            lastSeenNotifId = 0
+            pollNotifications(initial = true)
+            loadOrders()
+            loadReports()
+            loadSetoran()
+            loadProducts()
+            _snackbarEvents.tryEmit("Alamat server disimpan: $clean")
+        }
+    }
+
+    fun pollNotifications(initial: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                val list = api.fetchNotifications()
+                if (!initial && list.isNotEmpty()) {
+                    val newer = list.filter { it.id > lastSeenNotifId && !it.isRead }
+                    newer.forEach { n ->
+                        NotificationHelper.showOrderAlert(
+                            context = getApplication(),
+                            id = n.id,
+                            title = n.title,
+                            body = n.message
+                        )
+                    }
+                }
+                _notifications.value = list
+                if (list.isNotEmpty()) {
+                    lastSeenNotifId = maxOf(lastSeenNotifId, list.maxOf { it.id })
+                }
+            } catch (_: Exception) {
+                // Abaikan error jaringan sementara saat polling latar belakang
+            }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch {
+            try {
+                api.markAllNotificationsRead()
+                pollNotifications(initial = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal memperbarui notifikasi")
+            }
+        }
+    }
+
+    // --- ORDERS ---
+    fun selectOrderStatus(status: String) {
+        _ordersState.update { it.copy(selectedStatus = status) }
+        loadOrders()
+    }
+
+    fun loadOrders(silent: Boolean = false, isPullRefresh: Boolean = false) {
+        viewModelScope.launch {
+            val status = _ordersState.value.selectedStatus
+            if (!silent) {
+                _ordersState.update {
+                    it.copy(
+                        isLoading = !isPullRefresh,
+                        isRefreshing = isPullRefresh,
+                        error = null
+                    )
+                }
+            }
+            try {
+                val data = api.fetchOrders(status)
+                _ordersState.update {
+                    it.copy(
+                        orders = data,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null
+                    )
+                }
+            } catch (e: Exception) {
+                _ordersState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = if (silent && it.orders.isNotEmpty()) it.error else (e.message ?: "Gagal memuat orderan")
+                    )
+                }
+            }
+        }
+    }
+
+    fun changeOrderStatus(order: Order, nextStatus: String) {
+        viewModelScope.launch {
+            try {
+                api.updateOrderStatus(order.id, nextStatus)
+                _snackbarEvents.tryEmit("${order.orderCode} diubah menjadi $nextStatus")
+                loadOrders()
+                loadReports(silent = true)
+                loadSetoran(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit("Error: ${e.message}")
+            }
+        }
+    }
+
+    fun deleteAllOrders() {
+        viewModelScope.launch {
+            try {
+                api.deleteAllOrders()
+                _snackbarEvents.tryEmit("Semua order berhasil dihapus")
+                loadOrders()
+                loadReports(silent = true)
+                loadSetoran(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menghapus semua order")
+            }
+        }
+    }
+
+    // --- REPORTS ---
+    fun selectReportPeriod(period: String) {
+        _reportsState.update { it.copy(period = period) }
+        loadReports()
+    }
+
+    fun loadReports(silent: Boolean = false, isPullRefresh: Boolean = false) {
+        viewModelScope.launch {
+            val period = _reportsState.value.period
+            if (!silent) {
+                _reportsState.update {
+                    it.copy(
+                        isLoading = !isPullRefresh,
+                        isRefreshing = isPullRefresh,
+                        error = null
+                    )
+                }
+            }
+            try {
+                val report = api.fetchReports(period)
+                _reportsState.update {
+                    it.copy(
+                        report = report,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null
+                    )
+                }
+            } catch (e: Exception) {
+                _reportsState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = if (silent && it.report != null) it.error else (e.message ?: "Gagal memuat laporan")
+                    )
+                }
+            }
+        }
+    }
+
+    // --- SETORAN ---
+    fun loadSetoran(silent: Boolean = false, isPullRefresh: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) {
+                _setoranState.update {
+                    it.copy(
+                        isLoading = !isPullRefresh,
+                        isRefreshing = isPullRefresh,
+                        error = null
+                    )
+                }
+            }
+            try {
+                val list = api.fetchSetoran()
+                val report = api.fetchReports("semua")
+                _setoranState.update {
+                    it.copy(
+                        list = list,
+                        belumDisetor = report.belumDisetor,
+                        completedBuyAmount = report.completedBuyAmount,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null
+                    )
+                }
+            } catch (e: Exception) {
+                _setoranState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = if (silent && it.list.isNotEmpty()) it.error else (e.message ?: "Error memuat setoran")
+                    )
+                }
+                if (!silent) {
+                    _snackbarEvents.tryEmit("Error: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun createSetoran(
+        amount: Int,
+        method: String,
+        depositorName: String,
+        referenceNo: String,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            try {
+                api.createSetoran(
+                    amount = amount,
+                    method = method,
+                    depositorName = depositorName,
+                    depositDate = Formatters.todayIsoDate(),
+                    referenceNo = referenceNo,
+                    notes = notes
+                )
+                _snackbarEvents.tryEmit("Setoran berhasil disimpan")
+                loadSetoran()
+                loadReports(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menyimpan setoran")
+            }
+        }
+    }
+
+    fun verifySetoran(setoran: Setoran) {
+        viewModelScope.launch {
+            try {
+                api.verifySetoran(setoran.id)
+                _snackbarEvents.tryEmit("${setoran.depositCode} terverifikasi")
+                loadSetoran()
+                loadReports(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal memverifikasi setoran")
+            }
+        }
+    }
+
+    fun deleteSetoran(setoran: Setoran) {
+        viewModelScope.launch {
+            try {
+                api.deleteSetoran(setoran.id)
+                _snackbarEvents.tryEmit("Setoran ${setoran.depositCode} dihapus")
+                loadSetoran()
+                loadReports(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menghapus setoran")
+            }
+        }
+    }
+
+    fun clearAllSetoran() {
+        viewModelScope.launch {
+            try {
+                api.clearAllSetoran()
+                _snackbarEvents.tryEmit("Semua data setoran berhasil dibersihkan")
+                loadSetoran()
+                loadReports(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal membersihkan semua setoran")
+            }
+        }
+    }
+
+    // --- PRODUCTS ---
+    fun loadProducts(silent: Boolean = false, isPullRefresh: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) {
+                _productsState.update {
+                    it.copy(
+                        isLoading = !isPullRefresh,
+                        isRefreshing = isPullRefresh,
+                        error = null
+                    )
+                }
+            }
+            try {
+                val list = api.fetchProducts()
+                _productsState.update {
+                    it.copy(
+                        products = list,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null
+                    )
+                }
+            } catch (e: Exception) {
+                _productsState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = if (silent && it.products.isNotEmpty()) it.error else (e.message ?: "Error memuat produk")
+                    )
+                }
+                if (!silent) {
+                    _snackbarEvents.tryEmit("Error memuat produk: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun saveProduct(
+        existingId: Int?,
+        name: String,
+        variant: String,
+        liters: Double,
+        buyPrice: Int,
+        price: Int,
+        stock: Int,
+        category: String,
+        sku: String
+    ) {
+        viewModelScope.launch {
+            try {
+                if (existingId != null) {
+                    api.updateProduct(
+                        productId = existingId,
+                        name = name,
+                        variant = variant,
+                        liters = liters,
+                        buyPrice = buyPrice,
+                        price = price,
+                        stock = stock,
+                        category = category,
+                        sku = sku
+                    )
+                    _snackbarEvents.tryEmit("$name ($variant) diperbarui")
+                } else {
+                    api.createProduct(
+                        name = name,
+                        variant = variant,
+                        liters = liters,
+                        buyPrice = buyPrice,
+                        price = price,
+                        stock = stock,
+                        category = category,
+                        sku = sku
+                    )
+                    _snackbarEvents.tryEmit("$name ($variant) ditambahkan ke form order")
+                }
+                loadProducts()
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menyimpan produk")
+            }
+        }
+    }
+
+    fun deleteProduct(product: Product) {
+        viewModelScope.launch {
+            try {
+                api.deleteProduct(product.id)
+                _snackbarEvents.tryEmit("${product.name} dihapus")
+                loadProducts()
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menghapus produk")
+            }
+        }
+    }
+
+    fun deleteAllProducts() {
+        viewModelScope.launch {
+            try {
+                api.deleteAllProducts()
+                _snackbarEvents.tryEmit("Semua produk berhasil dihapus")
+                loadProducts()
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menghapus semua produk")
+            }
+        }
+    }
+}
