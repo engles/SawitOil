@@ -9,10 +9,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
     inputs:
-      api_base_url:'https://fjinamgmail.pythonanywhere.com'
+      api_base_url:
         description: 'URL server Python Flask / PythonAnywhere (opsional)'
         required: false
-        default: ''
+        default: 'https://fjinamgmail.pythonanywhere.com'
 
 jobs:
   build-android-debug:
