@@ -9,7 +9,7 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
     inputs:
-      api_base_url:
+      api_base_url:'https://fjinamgmail.pythonanywhere.com'
         description: 'URL server Python Flask / PythonAnywhere (opsional)'
         required: false
         default: ''
