@@ -36,7 +36,7 @@ jobs:
           cache: true
 
       - name: Siapkan Android Gradle & Desugaring
-        run: python3 tool/prepare_android.py
+       - run: python3 tool/prepare_android.py
 
       - name: Install dependensi Flutter
         run: flutter pub get
