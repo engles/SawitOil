@@ -14,6 +14,13 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.isNotEmpty() }
+            ?: "http://10.0.2.2:5000"
+        buildConfigField("String", "DEFAULT_API_BASE_URL", "\"$apiBaseUrl\"")
+
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -48,6 +55,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

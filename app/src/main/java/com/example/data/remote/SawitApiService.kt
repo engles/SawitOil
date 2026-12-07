@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.BuildConfig
 import com.example.data.model.AppNotification
 import com.example.data.model.Order
 import com.example.data.model.OrderReport
@@ -321,7 +322,7 @@ class SawitApiService(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:5000"
+        val DEFAULT_BASE_URL: String = BuildConfig.DEFAULT_API_BASE_URL
 
         fun sanitizeUrl(raw: String): String {
             val trimmed = raw.trim().replace(Regex("/+$"), "")
