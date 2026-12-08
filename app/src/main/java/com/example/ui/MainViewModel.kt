@@ -42,11 +42,19 @@ data class OrdersUiState(
     val error: String? = null
 )
 
+data class ShippedVariantSummary(
+    val variantLabel: String,
+    val totalQty: Int,
+    val totalLiters: Double,
+    val remainingStock: Int?
+)
+
 data class ReportsUiState(
     val period: String = "semua",
     val startDateIso: String? = null,
     val endDateIso: String? = null,
     val report: OrderReport? = null,
+    val shippedVariants: List<ShippedVariantSummary> = emptyList(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null
@@ -293,19 +301,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             try {
-                val report = if (startIso != null && endIso != null) {
-                    val (orders, setoranList) = coroutineScope {
-                        val ordersDeferred = async { api.fetchOrders("semua") }
-                        val setoranDeferred = async { api.fetchSetoran() }
-                        ordersDeferred.await() to setoranDeferred.await()
+                val (report, allOrders, products) = coroutineScope {
+                    val ordersDeferred = async { api.fetchOrders("semua") }
+                    val productsDeferred = async {
+                        runCatching { api.fetchProducts() }.getOrElse { _productsState.value.products }
                     }
-                    buildDateFilteredReport(orders, setoranList, startIso, endIso)
-                } else {
-                    api.fetchReports(period)
+                    if (startIso != null && endIso != null) {
+                        val setoranDeferred = async { api.fetchSetoran() }
+                        val orders = ordersDeferred.await()
+                        val setoranList = setoranDeferred.await()
+                        val built = buildDateFilteredReport(orders, setoranList, startIso, endIso)
+                        Triple(built, orders, productsDeferred.await())
+                    } else {
+                        val reportDeferred = async { api.fetchReports(period) }
+                        Triple(reportDeferred.await(), ordersDeferred.await(), productsDeferred.await())
+                    }
                 }
+                val shippedVariants = buildShippedVariantSummaries(
+                    allOrders = allOrders,
+                    products = products,
+                    period = period,
+                    startIso = startIso,
+                    endIso = endIso
+                )
                 _reportsState.update {
                     it.copy(
                         report = report,
+                        shippedVariants = shippedVariants,
                         isLoading = false,
                         isRefreshing = false,
                         error = null
@@ -321,6 +343,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    private fun buildShippedVariantSummaries(
+        allOrders: List<Order>,
+        products: List<Product>,
+        period: String,
+        startIso: String?,
+        endIso: String?
+    ): List<ShippedVariantSummary> {
+        val todayIso = Formatters.todayIsoDate()
+        val weekStartIso = Formatters.isoDateDaysAgoUtc7(6)
+        val monthPrefix = todayIso.take(7)
+
+        val shippedOrders = allOrders.filter { order ->
+            if (order.status != "dikirim" && order.status != "selesai") return@filter false
+            val orderDate = Formatters.orderDateIsoUtc7(order.createdAt)
+            when {
+                startIso != null && endIso != null -> orderDate != null && orderDate in startIso..endIso
+                period == "hari_ini" -> orderDate == todayIso
+                period == "minggu_ini" -> orderDate != null && orderDate in weekStartIso..todayIso
+                period == "bulan_ini" -> orderDate != null && orderDate.startsWith(monthPrefix)
+                else -> true
+            }
+        }
+
+        val productsById = products.associateBy { it.id }
+        val stockByVariantKey = products
+            .filter { it.variant.isNotBlank() }
+            .groupBy { it.variant.trim().lowercase() }
+            .mapValues { (_, list) -> list.sumOf { it.stock } }
+
+        data class Accumulator(
+            val displayLabel: String,
+            var qty: Int = 0,
+            var liters: Double = 0.0
+        )
+
+        val grouped = linkedMapOf<String, Accumulator>()
+        for (order in shippedOrders) {
+            for (item in order.items) {
+                val product = productsById[item.productId]
+                val rawLabel = when {
+                    product != null && product.variant.isNotBlank() -> product.variant.trim()
+                    item.litersPerUnit > 0.0 -> "Kemasan ${Formatters.formatLiters(item.litersPerUnit)} Liter"
+                    else -> item.productName.ifBlank { "Lainnya" }
+                }
+                val key = rawLabel.lowercase()
+                val acc = grouped.getOrPut(key) { Accumulator(displayLabel = rawLabel) }
+                acc.qty += item.qty
+                acc.liters += item.qty * item.litersPerUnit
+            }
+        }
+
+        return grouped.entries
+            .map { (key, acc) ->
+                ShippedVariantSummary(
+                    variantLabel = acc.displayLabel,
+                    totalQty = acc.qty,
+                    totalLiters = acc.liters,
+                    remainingStock = stockByVariantKey[key]
+                )
+            }
+            .sortedByDescending { it.totalQty }
     }
 
     private fun buildDateFilteredReport(

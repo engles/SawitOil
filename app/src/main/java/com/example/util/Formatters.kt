@@ -45,6 +45,15 @@ object Formatters {
         }.format(Date())
     }
 
+    fun isoDateDaysAgoUtc7(daysAgo: Int): String {
+        val cal = java.util.Calendar.getInstance(utcPlus7TimeZone).apply {
+            add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)
+        }
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = utcPlus7TimeZone
+        }.format(cal.time)
+    }
+
     fun formatOrderDateTime(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""

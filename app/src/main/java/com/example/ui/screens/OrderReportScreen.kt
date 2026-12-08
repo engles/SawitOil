@@ -26,6 +26,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.OrderReport
 import com.example.ui.MainViewModel
+import com.example.ui.ShippedVariantSummary
 import com.example.ui.theme.AmberBorder
 import com.example.ui.theme.AmberDark
 import com.example.ui.theme.AmberPrimary
@@ -221,6 +223,7 @@ fun OrderReportScreen(
                     val report = state.report!!
                     item { ReportMetricsGrid(report) }
                     item { ProfitSummaryCard(report) }
+                    item { ShippedVariantCard(state.shippedVariants) }
                     item { PaymentBreakdownCard(report) }
                     item { SetoranRecapCard(report) }
                 }
@@ -391,6 +394,98 @@ private fun ProfitSummaryCard(report: OrderReport) {
                 fontWeight = FontWeight.Bold,
                 color = if (report.completedProfit >= 0) StatusSelesai else StatusDanger
             )
+        }
+    }
+}
+
+@Composable
+private fun ShippedVariantCard(variants: List<ShippedVariantSummary>) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("report_shipped_variants_card"),
+        shape = RoundedCornerShape(14.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CardBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Stok Barang Terkirim per Varian Kemasan",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Rekap order berstatus Dikirim & Selesai",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            if (variants.isEmpty()) {
+                Text(
+                    text = "Belum ada barang terkirim pada periode ini.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            } else {
+                variants.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.variantLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (item.remainingStock != null) {
+                                Text(
+                                    text = "Sisa stok katalog: ${item.remainingStock} unit",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "${item.totalQty} Unit",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberDark
+                            )
+                            Text(
+                                text = "${Formatters.formatLiters(item.totalLiters)} Liter",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = CardBorder)
+                val totalQty = variants.sumOf { it.totalQty }
+                val totalLiters = variants.sumOf { it.totalLiters }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Total Terkirim",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "$totalQty Unit · ${Formatters.formatLiters(totalLiters)} Liter",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }
