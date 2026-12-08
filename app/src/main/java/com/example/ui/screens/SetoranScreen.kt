@@ -314,6 +314,7 @@ fun SetoranScreen(
                             items(state.list, key = { "setoran_${it.id}" }) { setoran ->
                                 SetoranCard(
                                     setoran = setoran,
+                                    canDelete = isAdminLoggedIn,
                                     onVerify = { viewModel.verifySetoran(setoran) },
                                     onDelete = { setoranToDelete = setoran }
                                 )
@@ -540,6 +541,7 @@ private fun OrderSetoranCard(
 @Composable
 private fun SetoranCard(
     setoran: Setoran,
+    canDelete: Boolean,
     onVerify: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -595,32 +597,36 @@ private fun SetoranCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!isVerified) {
-                    OutlinedButton(
-                        onClick = onVerify,
-                        modifier = Modifier.testTag("verify_setoran_${setoran.id}")
-                    ) {
-                        Text("Verifikasi")
-                    }
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("delete_setoran_${setoran.id}")
+            if (!isVerified || canDelete) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = StatusDanger,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_delete), color = StatusDanger)
+                    if (!isVerified) {
+                        OutlinedButton(
+                            onClick = onVerify,
+                            modifier = Modifier.testTag("verify_setoran_${setoran.id}")
+                        ) {
+                            Text("Verifikasi")
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (canDelete) {
+                        TextButton(
+                            onClick = onDelete,
+                            modifier = Modifier.testTag("delete_setoran_${setoran.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                tint = StatusDanger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.action_delete), color = StatusDanger)
+                        }
+                    }
                 }
             }
         }

@@ -160,6 +160,7 @@ fun ProductsScreen(
                         items(state.products, key = { it.id }) { product ->
                             ProductCard(
                                 product = product,
+                                canDelete = isAdminLoggedIn,
                                 onEdit = {
                                     editingProduct = product
                                     showFormSheet = true
@@ -250,6 +251,7 @@ fun ProductsScreen(
 @Composable
 private fun ProductCard(
     product: Product,
+    canDelete: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -315,18 +317,20 @@ private fun ProductCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.action_edit))
                 }
-                TextButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("delete_product_${product.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = StatusDanger,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_delete), color = StatusDanger)
+                if (canDelete) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("delete_product_${product.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = StatusDanger,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_delete), color = StatusDanger)
+                    }
                 }
             }
         }

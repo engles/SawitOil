@@ -639,6 +639,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteSetoran(setoran: Setoran) {
+        if (!_isAdminLoggedIn.value) {
+            _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus setoran")
+            return
+        }
         viewModelScope.launch {
             try {
                 api.deleteSetoran(setoran.id)
@@ -752,6 +756,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteProduct(product: Product) {
+        if (!_isAdminLoggedIn.value) {
+            _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus produk")
+            return
+        }
         viewModelScope.launch {
             try {
                 api.deleteProduct(product.id)
