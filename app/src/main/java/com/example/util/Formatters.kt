@@ -31,6 +31,6 @@ object Formatters {
     }
 
     fun todayIsoDate(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return SimpleDateFormat("yyyy-MM-dd", Locale.ID).format(Date())
     }
 }
