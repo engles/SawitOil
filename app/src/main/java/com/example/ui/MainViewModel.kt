@@ -7,6 +7,7 @@ import com.example.data.local.ServerPreferences
 import com.example.data.model.AppNotification
 import com.example.data.model.Order
 import com.example.data.model.OrderReport
+import com.example.data.model.PaymentBreakdown
 import com.example.data.model.Product
 import com.example.data.model.Setoran
 import com.example.data.remote.SawitApiService
@@ -43,6 +44,8 @@ data class OrdersUiState(
 
 data class ReportsUiState(
     val period: String = "semua",
+    val startDateIso: String? = null,
+    val endDateIso: String? = null,
     val report: OrderReport? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
@@ -256,13 +259,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- REPORTS ---
     fun selectReportPeriod(period: String) {
-        _reportsState.update { it.copy(period = period) }
+        _reportsState.update {
+            it.copy(period = period, startDateIso = null, endDateIso = null)
+        }
+        loadReports()
+    }
+
+    fun selectReportDateRange(startDateIso: String, endDateIso: String) {
+        val (start, end) = if (startDateIso <= endDateIso) {
+            startDateIso to endDateIso
+        } else {
+            endDateIso to startDateIso
+        }
+        _reportsState.update {
+            it.copy(period = "custom", startDateIso = start, endDateIso = end)
+        }
         loadReports()
     }
 
     fun loadReports(silent: Boolean = false, isPullRefresh: Boolean = false) {
         viewModelScope.launch {
-            val period = _reportsState.value.period
+            val currentState = _reportsState.value
+            val period = currentState.period
+            val startIso = currentState.startDateIso
+            val endIso = currentState.endDateIso
             if (!silent) {
                 _reportsState.update {
                     it.copy(
@@ -273,7 +293,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             try {
-                val report = api.fetchReports(period)
+                val report = if (startIso != null && endIso != null) {
+                    val (orders, setoranList) = coroutineScope {
+                        val ordersDeferred = async { api.fetchOrders("semua") }
+                        val setoranDeferred = async { api.fetchSetoran() }
+                        ordersDeferred.await() to setoranDeferred.await()
+                    }
+                    buildDateFilteredReport(orders, setoranList, startIso, endIso)
+                } else {
+                    api.fetchReports(period)
+                }
                 _reportsState.update {
                     it.copy(
                         report = report,
@@ -292,6 +321,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    private fun buildDateFilteredReport(
+        allOrders: List<Order>,
+        allSetoran: List<Setoran>,
+        startIso: String,
+        endIso: String
+    ): OrderReport {
+        val ordersInRange = allOrders.filter { order ->
+            val orderDate = Formatters.orderDateIsoUtc7(order.createdAt) ?: return@filter false
+            orderDate in startIso..endIso && order.status != "dibatalkan"
+        }
+        val completedOrders = ordersInRange.filter { it.status == "selesai" }
+
+        val setoranInRange = allSetoran.filter { s ->
+            val dateStr = s.depositDate.trim().take(10).takeIf {
+                Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
+            } ?: Formatters.orderDateIsoUtc7(s.createdAt)
+            dateStr != null && dateStr in startIso..endIso
+        }
+
+        val totalRevenue = ordersInRange.sumOf { it.totalAmount }
+        val totalBuyAmount = ordersInRange.sumOf { it.totalBuyAmount }
+        val totalLiters = ordersInRange.sumOf { it.totalLiters }
+        val completedRevenue = completedOrders.sumOf { it.totalAmount }
+        val completedBuyAmount = completedOrders.sumOf { it.totalBuyAmount }
+        val completedProfit = completedRevenue - completedBuyAmount
+        val totalSetoranVerified = setoranInRange
+            .filter { it.status == "terverifikasi" }
+            .sumOf { it.amount }
+        val totalSetoranPending = setoranInRange
+            .filter { it.status != "terverifikasi" }
+            .sumOf { it.amount }
+        val belumDisetor = maxOf(0, completedBuyAmount - totalSetoranVerified)
+
+        val paymentBreakdown = ordersInRange
+            .groupBy { it.paymentMethod.ifBlank { "Lainnya" } }
+            .map { (method, list) -> PaymentBreakdown(method = method, amount = list.sumOf { it.totalAmount }) }
+            .sortedByDescending { it.amount }
+
+        return OrderReport(
+            period = "custom",
+            totalOrders = ordersInRange.size,
+            totalRevenue = totalRevenue,
+            totalBuyAmount = totalBuyAmount,
+            totalLiters = totalLiters,
+            completedRevenue = completedRevenue,
+            completedBuyAmount = completedBuyAmount,
+            completedProfit = completedProfit,
+            belumDisetor = belumDisetor,
+            totalSetoranVerified = totalSetoranVerified,
+            totalSetoranPending = totalSetoranPending,
+            paymentBreakdown = paymentBreakdown
+        )
     }
 
     // --- SETORAN ---

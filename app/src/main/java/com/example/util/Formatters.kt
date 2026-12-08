@@ -61,6 +61,35 @@ object Formatters {
         return "$day $month $year · $hour:$minute WIB"
     }
 
+    fun orderDateIsoUtc7(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val parsedDate = parseTimestamp(trimmed)
+        if (parsedDate != null) {
+            return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = utcPlus7TimeZone
+            }.format(parsedDate)
+        }
+        val datePrefix = Regex("^(\\d{4}-\\d{2}-\\d{2})").find(trimmed)?.groupValues?.get(1)
+        return datePrefix
+    }
+
+    fun millisToIsoDateUtc(millis: Long): String {
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = utcTimeZone
+        }.format(Date(millis))
+    }
+
+    fun formatIsoDateIndonesian(isoDate: String): String {
+        val parts = isoDate.split("-")
+        if (parts.size != 3) return isoDate
+        val year = parts[0]
+        val monthIdx = (parts[1].toIntOrNull() ?: 1) - 1
+        val day = parts[2]
+        val monthName = indonesianMonths.getOrElse(monthIdx) { parts[1] }
+        return "$day $monthName $year"
+    }
+
     private fun parseTimestamp(input: String): Date? {
         val tzPatterns = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",

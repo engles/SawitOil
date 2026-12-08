@@ -11,20 +11,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,8 +51,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.OrderReport
 import com.example.ui.MainViewModel
+import com.example.ui.theme.AmberBorder
 import com.example.ui.theme.AmberDark
 import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.AmberSurfaceTint
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.StatusDanger
@@ -60,6 +76,18 @@ fun OrderReportScreen(
     viewModel: MainViewModel
 ) {
     val state by viewModel.reportsState.collectAsStateWithLifecycle()
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val isCustomDate = state.startDateIso != null && state.endDateIso != null
+    val customDateLabel = remember(state.startDateIso, state.endDateIso) {
+        val start = state.startDateIso
+        val end = state.endDateIso
+        when {
+            start == null || end == null -> "Pilih Tanggal"
+            start == end -> Formatters.formatIsoDateIndonesian(start)
+            else -> "${Formatters.formatIsoDateIndonesian(start)} - ${Formatters.formatIsoDateIndonesian(end)}"
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -75,11 +103,80 @@ fun OrderReportScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(reportPeriods, key = { it.first }) { (key, label) ->
                         FilterChip(
-                            selected = state.period == key,
+                            selected = !isCustomDate && state.period == key,
                             onClick = { viewModel.selectReportPeriod(key) },
                             label = { Text(label) },
                             modifier = Modifier.testTag("report_period_$key")
                         )
+                    }
+                    item(key = "custom_date") {
+                        FilterChip(
+                            selected = isCustomDate,
+                            onClick = { showDatePicker = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.DateRange,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text(if (isCustomDate) customDateLabel else "Pilih Tanggal") },
+                            modifier = Modifier.testTag("report_filter_date_button")
+                        )
+                    }
+                }
+            }
+
+            if (isCustomDate) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = AmberSurfaceTint,
+                        border = BorderStroke(1.dp, AmberBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DateRange,
+                                    contentDescription = null,
+                                    tint = AmberDark,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Tanggal: $customDateLabel (WIB)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AmberDark
+                                )
+                            }
+                            TextButton(
+                                onClick = { showDatePicker = true },
+                                modifier = Modifier.testTag("change_date_filter_button")
+                            ) {
+                                Text("Ubah")
+                            }
+                            IconButton(
+                                onClick = { viewModel.selectReportPeriod("semua") },
+                                modifier = Modifier.testTag("clear_date_filter_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Reset filter tanggal",
+                                    tint = AmberDark
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -129,6 +226,77 @@ fun OrderReportScreen(
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        ReportDateRangePickerDialog(
+            onDismiss = { showDatePicker = false },
+            onConfirm = { startIso, endIso ->
+                showDatePicker = false
+                viewModel.selectReportDateRange(startIso, endIso)
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReportDateRangePickerDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (startIso: String, endIso: String) -> Unit
+) {
+    val dateRangePickerState = rememberDateRangePickerState()
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = dateRangePickerState.selectedStartDateMillis != null,
+                onClick = {
+                    val startMillis = dateRangePickerState.selectedStartDateMillis ?: return@TextButton
+                    val endMillis = dateRangePickerState.selectedEndDateMillis ?: startMillis
+                    val startIso = Formatters.millisToIsoDateUtc(startMillis)
+                    val endIso = Formatters.millisToIsoDateUtc(endMillis)
+                    onConfirm(startIso, endIso)
+                },
+                modifier = Modifier.testTag("confirm_report_date_button")
+            ) {
+                Text("Terapkan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    ) {
+        DateRangePicker(
+            state = dateRangePickerState,
+            title = {
+                Text(
+                    text = "Filter Tanggal Laporan",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+            },
+            headline = {
+                val startMillis = dateRangePickerState.selectedStartDateMillis
+                val endMillis = dateRangePickerState.selectedEndDateMillis
+                val text = when {
+                    startMillis == null -> "Pilih 1 tanggal atau rentang tanggal"
+                    endMillis == null -> Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(startMillis))
+                    else -> "${Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(startMillis))} - ${Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(endMillis))}"
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                )
+            },
+            showModeToggle = true,
+            modifier = Modifier.height(460.dp)
+        )
     }
 }
 
