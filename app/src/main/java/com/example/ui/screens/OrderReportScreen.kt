@@ -53,16 +53,9 @@ import com.example.R
 import com.example.data.model.OrderReport
 import com.example.ui.MainViewModel
 import com.example.ui.ShippedVariantSummary
-import com.example.ui.theme.AmberBorder
-import com.example.ui.theme.AmberDark
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmberSurfaceTint
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardSurface
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSelesai
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.util.Formatters
 
 private val reportPeriods = listOf(
@@ -134,8 +127,8 @@ fun OrderReportScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = AmberSurfaceTint,
-                        border = BorderStroke(1.dp, AmberBorder)
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer)
                     ) {
                         Row(
                             modifier = Modifier
@@ -151,7 +144,7 @@ fun OrderReportScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.DateRange,
                                     contentDescription = null,
-                                    tint = AmberDark,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -159,7 +152,7 @@ fun OrderReportScreen(
                                     text = "Tanggal: $customDateLabel (WIB)",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = AmberDark
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                             TextButton(
@@ -175,7 +168,7 @@ fun OrderReportScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
                                     contentDescription = "Reset filter tanggal",
-                                    tint = AmberDark
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -207,7 +200,7 @@ fun OrderReportScreen(
                             Text(
                                 text = state.error ?: "",
                                 textAlign = TextAlign.Center,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Button(
@@ -333,7 +326,7 @@ private fun ReportMetricsGrid(report: OrderReport) {
             MetricCard(
                 title = "Belum Disetor (Harga Beli)",
                 value = Formatters.formatRupiah(report.belumDisetor),
-                accent = AmberDark,
+                accent = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -345,13 +338,13 @@ private fun MetricCard(
     title: String,
     value: String,
     modifier: Modifier = Modifier,
-    accent: Color = TextPrimary
+    accent: Color = MaterialTheme.colorScheme.onSurface
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -360,7 +353,7 @@ private fun MetricCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -378,14 +371,14 @@ private fun ProfitSummaryCard(report: OrderReport) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = "Laba Order Selesai (Jual - Beli)",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -405,8 +398,8 @@ private fun ShippedVariantCard(variants: List<ShippedVariantSummary>) {
             .fillMaxWidth()
             .testTag("report_shipped_variants_card"),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -418,14 +411,14 @@ private fun ShippedVariantCard(variants: List<ShippedVariantSummary>) {
             Text(
                 text = "Rekap order berstatus Dikirim & Selesai",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(12.dp))
             if (variants.isEmpty()) {
                 Text(
                     text = "Belum ada barang terkirim pada periode ini.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 variants.forEach { item ->
@@ -446,7 +439,7 @@ private fun ShippedVariantCard(variants: List<ShippedVariantSummary>) {
                                 Text(
                                     text = "Sisa stok katalog: ${item.remainingStock} unit",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -456,17 +449,20 @@ private fun ShippedVariantCard(variants: List<ShippedVariantSummary>) {
                                 text = "${item.totalQty} Unit",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = AmberDark
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "${Formatters.formatLiters(item.totalLiters)} Liter",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = CardBorder)
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    color = MaterialTheme.colorScheme.outline
+                )
                 val totalQty = variants.sumOf { it.totalQty }
                 val totalLiters = variants.sumOf { it.totalLiters }
                 Row(
@@ -495,8 +491,8 @@ private fun PaymentBreakdownCard(report: OrderReport) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -509,7 +505,7 @@ private fun PaymentBreakdownCard(report: OrderReport) {
                 Text(
                     text = "Belum ada transaksi pada periode ini.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 report.paymentBreakdown.forEach { item ->
@@ -541,8 +537,8 @@ private fun SetoranRecapCard(report: OrderReport) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -586,7 +582,7 @@ private fun SetoranRecapCard(report: OrderReport) {
 private fun RecapRow(
     label: String,
     value: String,
-    valueColor: Color = TextPrimary,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
     boldValue: Boolean = false
 ) {
     Row(

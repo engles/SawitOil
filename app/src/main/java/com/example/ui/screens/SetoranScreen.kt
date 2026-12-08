@@ -69,15 +69,10 @@ import com.example.R
 import com.example.data.model.Order
 import com.example.data.model.Setoran
 import com.example.ui.MainViewModel
-import com.example.ui.theme.AmberDark
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmberSurfaceTint
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardSurface
 import com.example.ui.theme.DarkBannerSurface
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSelesai
-import com.example.ui.theme.TextSecondary
 import com.example.util.Formatters
 
 private val setoranMethods = listOf(
@@ -157,7 +152,8 @@ fun SetoranScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            color = DarkBannerSurface
+                            color = DarkBannerSurface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
@@ -233,7 +229,7 @@ fun SetoranScreen(
                                 Text(
                                     text = "${state.completedOrders.size} Order Selesai",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -248,7 +244,7 @@ fun SetoranScreen(
                                 ) {
                                     Text(
                                         text = "Belum ada order selesai untuk disetor.",
-                                        color = TextSecondary
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -308,7 +304,10 @@ fun SetoranScreen(
                                         .padding(24.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Belum ada data setoran.", color = TextSecondary)
+                                    Text(
+                                        "Belum ada data setoran.",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         } else {
@@ -409,7 +408,7 @@ private fun OrderSetoranCard(
     val statusColor = when {
         matchedSetoran?.status == "terverifikasi" -> StatusSelesai
         matchedSetoran != null -> AmberPrimary
-        else -> TextSecondary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Surface(
@@ -417,8 +416,8 @@ private fun OrderSetoranCard(
             .fillMaxWidth()
             .testTag("order_setoran_card_${order.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -443,14 +442,14 @@ private fun OrderSetoranCard(
                     Icon(
                         imageVector = Icons.Outlined.Schedule,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = formattedDateTime,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -467,13 +466,13 @@ private fun OrderSetoranCard(
             Text(
                 text = "${Formatters.formatLiters(order.totalLiters)} Liter · ${order.paymentMethod}",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
-                color = AmberSurfaceTint
+                color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Row(
                     modifier = Modifier
@@ -486,20 +485,20 @@ private fun OrderSetoranCard(
                         Text(
                             text = "Wajib Setor (Harga Beli)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = Formatters.formatRupiah(order.totalBuyAmount),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = AmberDark
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "Jual: ${Formatters.formatRupiah(order.totalAmount)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = "Laba: ${Formatters.formatRupiah(profit)}",
@@ -520,7 +519,7 @@ private fun OrderSetoranCard(
                     Text(
                         text = "Ref: ${matchedSetoran.depositCode}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Spacer(modifier = Modifier.width(1.dp))
@@ -550,8 +549,8 @@ private fun SetoranCard(
             .fillMaxWidth()
             .testTag("setoran_card_${setoran.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -562,7 +561,7 @@ private fun SetoranCard(
                 Text(
                     text = "${setoran.depositCode} · ${setoran.depositDate}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = if (isVerified) "TERVERIFIKASI" else "MENUNGGU",
@@ -580,20 +579,20 @@ private fun SetoranCard(
             Text(
                 text = "${setoran.depositorName} · ${setoran.method}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (setoran.referenceNo.isNotEmpty()) {
                 Text(
                     text = "Ref: ${setoran.referenceNo}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (setoran.notes.isNotEmpty()) {
                 Text(
                     text = setoran.notes,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -648,7 +647,7 @@ private fun CreateSetoranBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CardSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
         Column(
@@ -668,7 +667,7 @@ private fun CreateSetoranBottomSheet(
             Text(
                 text = "Nominal diambil dari harga beli order selesai",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(

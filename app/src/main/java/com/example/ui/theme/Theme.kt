@@ -3,6 +3,7 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -28,6 +29,26 @@ private val SawitLightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
+private val SawitDarkColorScheme = darkColorScheme(
+    primary = DarkAmberPrimary,
+    onPrimary = DarkBannerSurface,
+    primaryContainer = DarkAmberTint,
+    onPrimaryContainer = DarkAmberText,
+    secondary = DarkAmberText,
+    onSecondary = DarkBannerSurface,
+    secondaryContainer = DarkAmberBorder,
+    onSecondaryContainer = Color(0xFFFEF3C7),
+    background = DarkWarmBackground,
+    onBackground = DarkTextPrimary,
+    surface = DarkCardSurface,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = Color(0xFF292524),
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkCardBorder,
+    error = Color(0xFFEF4444),
+    onError = Color.White
+)
+
 private val SawitShapes = Shapes(
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(14.dp),
@@ -36,10 +57,11 @@ private val SawitShapes = Shapes(
 
 @Composable
 fun SawitNiagaTheme(
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = SawitLightColorScheme,
+        colorScheme = if (darkTheme) SawitDarkColorScheme else SawitLightColorScheme,
         typography = SawitTypography,
         shapes = SawitShapes,
         content = content

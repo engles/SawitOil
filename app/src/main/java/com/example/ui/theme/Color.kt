@@ -16,6 +16,17 @@ val DarkBannerSurface = Color(0xFF1C1917)
 val TextPrimary = Color(0xFF1F2937)
 val TextSecondary = Color(0xFF6B7280)
 
+// Dark theme palette
+val DarkAmberPrimary = Color(0xFFF59E0B)
+val DarkAmberTint = Color(0xFF3B280D)
+val DarkAmberBorder = Color(0xFF78350F)
+val DarkAmberText = Color(0xFFFCD34D)
+val DarkWarmBackground = Color(0xFF121110)
+val DarkCardSurface = Color(0xFF1C1917)
+val DarkCardBorder = Color(0xFF3F3A36)
+val DarkTextPrimary = Color(0xFFF9FAFB)
+val DarkTextSecondary = Color(0xFFA8A29E)
+
 // Status semantic colors
 val StatusBaru = Color(0xFFD97706)
 val StatusDiproses = Color(0xFF2563EB)

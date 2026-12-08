@@ -35,9 +35,13 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -46,6 +50,8 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +67,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,7 +81,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -88,18 +94,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.model.AppNotification
+import com.example.data.model.Order
+import com.example.ui.components.OrderFormBottomSheet
+import com.example.ui.components.Receipt58mmPreviewDialog
 import com.example.ui.screens.IncomingOrdersScreen
 import com.example.ui.screens.OrderReportScreen
 import com.example.ui.screens.ProductsScreen
 import com.example.ui.screens.SetoranScreen
-import com.example.ui.theme.AmberBorder
-import com.example.ui.theme.AmberDark
-import com.example.ui.theme.AmberSurfaceTint
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardSurface
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSelesai
-import com.example.ui.theme.TextSecondary
+import com.example.util.Receipt58mmPrinter
 
 private data class NavTabItem(
     val tab: AdminTab,
@@ -154,13 +158,18 @@ fun SawitNiagaApp(
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val baseUrl by viewModel.baseUrl.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val productsState by viewModel.productsState.collectAsStateWithLifecycle()
     val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
     val adminUsername by viewModel.adminUsername.collectAsStateWithLifecycle()
+    val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
+    var showOptionMenu by remember { mutableStateOf(false) }
+    var showOrderFormSheet by remember { mutableStateOf(false) }
+    var menuReceiptOrder by remember { mutableStateOf<Order?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -198,7 +207,7 @@ fun SawitNiagaApp(
             if (useRail) {
                 NavigationRail(
                     modifier = Modifier.fillMaxHeight(),
-                    containerColor = CardSurface
+                    containerColor = MaterialTheme.colorScheme.surface
                 ) {
                     Spacer(modifier = Modifier.height(12.dp))
                     navItems.forEach { item ->
@@ -233,8 +242,8 @@ fun SawitNiagaApp(
                             )
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CardSurface,
-                            scrolledContainerColor = CardSurface
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            scrolledContainerColor = MaterialTheme.colorScheme.surface
                         ),
                         actions = {
                             IconButton(
@@ -265,19 +274,93 @@ fun SawitNiagaApp(
                                     contentDescription = "Pengaturan Server Flask"
                                 )
                             }
-                            IconButton(
-                                onClick = { showLoginDialog = true },
-                                modifier = Modifier.testTag("admin_login_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isAdminLoggedIn) {
-                                        Icons.AutoMirrored.Outlined.Logout
-                                    } else {
-                                        Icons.AutoMirrored.Outlined.Login
-                                    },
-                                    contentDescription = if (isAdminLoggedIn) "Sesi Admin Aktif" else "Login Admin",
-                                    tint = if (isAdminLoggedIn) StatusSelesai else MaterialTheme.colorScheme.onSurface
-                                )
+                            Box {
+                                IconButton(
+                                    onClick = { showOptionMenu = true },
+                                    modifier = Modifier.testTag("option_menu_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MoreVert,
+                                        contentDescription = "Menu Opsi",
+                                        tint = if (isAdminLoggedIn) StatusSelesai else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showOptionMenu,
+                                    onDismissRequest = { showOptionMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Form Order") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.PostAdd,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            if (productsState.products.isEmpty()) {
+                                                viewModel.loadProducts(silent = true)
+                                            }
+                                            showOrderFormSheet = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_form_order")
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(if (isDarkTheme) "Tema Gelap" else "Tema Terang")
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isDarkTheme) {
+                                                    Icons.Outlined.DarkMode
+                                                } else {
+                                                    Icons.Outlined.LightMode
+                                                },
+                                                contentDescription = null
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            Switch(
+                                                checked = isDarkTheme,
+                                                onCheckedChange = null
+                                            )
+                                        },
+                                        onClick = {
+                                            viewModel.toggleTheme()
+                                        },
+                                        modifier = Modifier.testTag("menu_item_toggle_theme")
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isAdminLoggedIn) {
+                                                    "Admin: ${adminUsername ?: "admin"} (Logout)"
+                                                } else {
+                                                    "Login Admin"
+                                                },
+                                                color = if (isAdminLoggedIn) StatusSelesai else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isAdminLoggedIn) {
+                                                    Icons.AutoMirrored.Outlined.Logout
+                                                } else {
+                                                    Icons.AutoMirrored.Outlined.Login
+                                                },
+                                                contentDescription = null,
+                                                tint = if (isAdminLoggedIn) StatusSelesai else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            showLoginDialog = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_admin_login")
+                                    )
+                                }
                             }
                         }
                     )
@@ -285,7 +368,7 @@ fun SawitNiagaApp(
                 bottomBar = {
                     if (!useRail) {
                         NavigationBar(
-                            containerColor = CardSurface,
+                            containerColor = MaterialTheme.colorScheme.surface,
                             windowInsets = WindowInsets.navigationBars
                         ) {
                             navItems.forEach { item ->
@@ -375,6 +458,35 @@ fun SawitNiagaApp(
             )
         }
     }
+    if (showOrderFormSheet) {
+        OrderFormBottomSheet(
+            products = productsState.products,
+            onDismiss = { showOrderFormSheet = false },
+            onPrintDraft = { draftOrder ->
+                showOrderFormSheet = false
+                menuReceiptOrder = draftOrder
+            },
+            onSaveAndPrint = { draftOrder ->
+                showOrderFormSheet = false
+                viewModel.createOrder(draftOrder) { createdOrder ->
+                    menuReceiptOrder = createdOrder
+                }
+            }
+        )
+    }
+
+    menuReceiptOrder?.let { order ->
+        Receipt58mmPreviewDialog(
+            order = order,
+            onDismiss = { menuReceiptOrder = null },
+            onPrint58mm = {
+                Receipt58mmPrinter.printOrderReceipt58mm(context, order)
+            },
+            onShareText = {
+                Receipt58mmPrinter.shareOrderReceiptText(context, order)
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -388,7 +500,7 @@ private fun NotificationsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CardSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
         Column(
@@ -415,7 +527,7 @@ private fun NotificationsBottomSheet(
                     Text(stringResource(R.string.notif_mark_read))
                 }
             }
-            HorizontalDivider(color = CardBorder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             if (notifications.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -425,7 +537,7 @@ private fun NotificationsBottomSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.notif_empty),
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
@@ -440,8 +552,19 @@ private fun NotificationsBottomSheet(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (n.isRead) Color.White else AmberSurfaceTint,
-                            border = BorderStroke(1.dp, if (n.isRead) CardBorder else AmberBorder)
+                            color = if (n.isRead) {
+                                MaterialTheme.colorScheme.surface
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (n.isRead) {
+                                    MaterialTheme.colorScheme.outline
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                }
+                            )
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
@@ -459,7 +582,7 @@ private fun NotificationsBottomSheet(
                                         Text(
                                             text = "BARU",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AmberDark
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
                                 }
@@ -467,7 +590,7 @@ private fun NotificationsBottomSheet(
                                 Text(
                                     text = n.message,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -535,7 +658,7 @@ private fun AdminLoginDialog(
                 Text(
                     text = "Masuk sebagai admin untuk mengaktifkan tombol hapus semua order, bersihkan setoran, dan hapus semua produk.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
@@ -631,7 +754,7 @@ private fun AdminSessionDialog(
             Text(
                 text = "Anda sedang login sebagai \"$username\". Fitur Hapus Semua Order, Bersihkan Riwayat Setoran, dan Hapus Semua Produk sedang aktif.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
         dismissButton = {

@@ -65,10 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.Product
 import com.example.ui.MainViewModel
-import com.example.ui.theme.CardBorder
-import com.example.ui.theme.CardSurface
 import com.example.ui.theme.StatusDanger
-import com.example.ui.theme.TextSecondary
 import com.example.util.Formatters
 
 private val productCategories = listOf("Eceran", "UMKM", "Grosir")
@@ -153,7 +150,10 @@ fun ProductsScreen(
                                     .padding(32.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Belum ada produk minyak goreng.", color = TextSecondary)
+                                Text(
+                                    "Belum ada produk minyak goreng.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     } else {
@@ -258,8 +258,8 @@ private fun ProductCard(
             .fillMaxWidth()
             .testTag("product_card_${product.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = CardSurface,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -270,7 +270,7 @@ private fun ProductCard(
                     Text(
                         text = "${product.category} · ${product.sku}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -281,7 +281,7 @@ private fun ProductCard(
                     Text(
                         text = "${product.variant} · ${Formatters.formatLiters(product.liters)} Liter · Stok ${product.stock}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -294,7 +294,7 @@ private fun ProductCard(
                     Text(
                         text = "Beli ${Formatters.formatRupiah(product.buyPrice)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -366,7 +366,7 @@ private fun ProductFormBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CardSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
         Column(
@@ -386,7 +386,7 @@ private fun ProductFormBottomSheet(
             Text(
                 text = "Form order memakai Harga Jual, sedangkan Setoran memakai Harga Beli.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(

@@ -114,6 +114,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _adminUsername = MutableStateFlow<String?>(null)
     val adminUsername: StateFlow<String?> = _adminUsername.asStateFlow()
 
+    private val _isDarkTheme = MutableStateFlow(false)
+    val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
+
     private var lastSeenNotifId = 0
 
     companion object {
@@ -141,6 +144,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            val savedDark = preferences.isDarkThemeFlow.first()
+            _isDarkTheme.value = savedDark
+
             val savedUrl = preferences.baseUrlFlow.first()
             _baseUrl.value = savedUrl
             api.updateBaseUrl(savedUrl)
@@ -164,6 +170,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     loadOrders(silent = true)
                 }
             }
+        }
+    }
+
+    fun toggleTheme() {
+        val next = !_isDarkTheme.value
+        _isDarkTheme.value = next
+        viewModelScope.launch {
+            preferences.saveDarkTheme(next)
         }
     }
 
