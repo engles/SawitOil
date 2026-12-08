@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -63,9 +66,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.model.Order
 import com.example.data.model.Setoran
 import com.example.ui.MainViewModel
+import com.example.ui.theme.AmberDark
 import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.AmberSurfaceTint
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
 import com.example.ui.theme.DarkBannerSurface
@@ -81,21 +87,48 @@ private val setoranMethods = listOf(
     "QRIS" to "QRIS"
 )
 
+private enum class SetoranViewFilter(val key: String, val label: String) {
+    ALL("semua", "Semua"),
+    PER_ORDER("per_order", "Per Order / Transaksi"),
+    HISTORY("riwayat", "Riwayat Setoran")
+}
+
+private data class SetoranDraft(
+    val amount: Int,
+    val referenceNo: String = "",
+    val notes: String = ""
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetoranScreen(
     viewModel: MainViewModel
 ) {
     val state by viewModel.setoranState.collectAsStateWithLifecycle()
-    var showCreateSheet by remember { mutableStateOf(false) }
+    var activeFilter by remember { mutableStateOf(SetoranViewFilter.ALL) }
+    var draftToCreate by remember { mutableStateOf<SetoranDraft?>(null) }
     var setoranToDelete by remember { mutableStateOf<Setoran?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
+
+    val orderMatchedSetoran = remember(state.completedOrders, state.list) {
+        state.completedOrders.associate { order ->
+            val matched = state.list.firstOrNull { s ->
+                order.orderCode.isNotBlank() && (
+                    s.referenceNo.contains(order.orderCode, ignoreCase = true) ||
+                        s.notes.contains(order.orderCode, ignoreCase = true)
+                    )
+            }
+            order.id to matched
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showCreateSheet = true },
+                onClick = {
+                    draftToCreate = SetoranDraft(amount = state.belumDisetor)
+                },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Buat Setoran") },
                 modifier = Modifier.testTag("fab_create_setoran")
@@ -149,53 +182,128 @@ fun SetoranScreen(
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 4.dp)
                         ) {
-                            Text(
-                                text = "Riwayat Setoran",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (state.list.isNotEmpty()) {
-                                TextButton(
-                                    onClick = { showClearAllDialog = true },
-                                    modifier = Modifier.testTag("clear_all_setoran_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteSweep,
-                                        contentDescription = null,
-                                        tint = StatusDanger,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Bersihkan", color = StatusDanger)
+                            items(SetoranViewFilter.entries, key = { it.key }) { filter ->
+                                val countSuffix = when (filter) {
+                                    SetoranViewFilter.ALL -> ""
+                                    SetoranViewFilter.PER_ORDER -> " (${state.completedOrders.size})"
+                                    SetoranViewFilter.HISTORY -> " (${state.list.size})"
                                 }
+                                FilterChip(
+                                    selected = activeFilter == filter,
+                                    onClick = { activeFilter = filter },
+                                    label = { Text("${filter.label}$countSuffix") },
+                                    modifier = Modifier.testTag("setoran_filter_${filter.key}")
+                                )
                             }
                         }
                     }
 
-                    if (state.list.isEmpty()) {
+                    if (activeFilter == SetoranViewFilter.ALL || activeFilter == SetoranViewFilter.PER_ORDER) {
                         item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Belum ada data setoran.", color = TextSecondary)
+                                Text(
+                                    text = "Setoran per Order / Transaksi",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${state.completedOrders.size} Order Selesai",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
                             }
                         }
-                    } else {
-                        items(state.list, key = { it.id }) { setoran ->
-                            SetoranCard(
-                                setoran = setoran,
-                                onVerify = { viewModel.verifySetoran(setoran) },
-                                onDelete = { setoranToDelete = setoran }
-                            )
+
+                        if (state.completedOrders.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Belum ada order selesai untuk disetor.",
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        } else {
+                            items(state.completedOrders, key = { "order_${it.id}" }) { order ->
+                                OrderSetoranCard(
+                                    order = order,
+                                    matchedSetoran = orderMatchedSetoran[order.id],
+                                    onRecordSetoran = {
+                                        draftToCreate = SetoranDraft(
+                                            amount = order.totalBuyAmount,
+                                            referenceNo = order.orderCode,
+                                            notes = "Setoran ${order.orderCode} - ${order.customerName}"
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (activeFilter == SetoranViewFilter.ALL || activeFilter == SetoranViewFilter.HISTORY) {
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Riwayat Setoran",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (state.list.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = { showClearAllDialog = true },
+                                        modifier = Modifier.testTag("clear_all_setoran_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteSweep,
+                                            contentDescription = null,
+                                            tint = StatusDanger,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Bersihkan", color = StatusDanger)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.list.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("Belum ada data setoran.", color = TextSecondary)
+                                }
+                            }
+                        } else {
+                            items(state.list, key = { "setoran_${it.id}" }) { setoran ->
+                                SetoranCard(
+                                    setoran = setoran,
+                                    onVerify = { viewModel.verifySetoran(setoran) },
+                                    onDelete = { setoranToDelete = setoran }
+                                )
+                            }
                         }
                     }
                 }
@@ -203,12 +311,12 @@ fun SetoranScreen(
         }
     }
 
-    if (showCreateSheet) {
+    draftToCreate?.let { draft ->
         CreateSetoranBottomSheet(
-            suggestedAmount = state.belumDisetor,
-            onDismiss = { showCreateSheet = false },
+            draft = draft,
+            onDismiss = { draftToCreate = null },
             onSubmit = { amount, method, depositorName, referenceNo, notes ->
-                showCreateSheet = false
+                draftToCreate = null
                 viewModel.createSetoran(amount, method, depositorName, referenceNo, notes)
             }
         )
@@ -269,6 +377,153 @@ fun SetoranScreen(
 }
 
 @Composable
+private fun OrderSetoranCard(
+    order: Order,
+    matchedSetoran: Setoran?,
+    onRecordSetoran: () -> Unit
+) {
+    val profit = order.totalAmount - order.totalBuyAmount
+    val formattedDateTime = remember(order.createdAt) {
+        Formatters.formatOrderDateTime(order.createdAt)
+    }
+    val statusText = when {
+        matchedSetoran?.status == "terverifikasi" -> "TERVERIFIKASI"
+        matchedSetoran != null -> "SUDAH DICATAT"
+        else -> "BELUM DICATAT"
+    }
+    val statusColor = when {
+        matchedSetoran?.status == "terverifikasi" -> StatusSelesai
+        matchedSetoran != null -> AmberPrimary
+        else -> TextSecondary
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("order_setoran_card_${order.id}"),
+        shape = RoundedCornerShape(14.dp),
+        color = CardSurface,
+        border = BorderStroke(1.dp, CardBorder)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = order.orderCode,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor
+                )
+            }
+            if (formattedDateTime.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = formattedDateTime,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (order.storeName.isNotEmpty()) {
+                    "${order.customerName} (${order.storeName})"
+                } else {
+                    order.customerName
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${Formatters.formatLiters(order.totalLiters)} Liter · ${order.paymentMethod}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                color = AmberSurfaceTint
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Wajib Setor (Harga Beli)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = Formatters.formatRupiah(order.totalBuyAmount),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberDark
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Jual: ${Formatters.formatRupiah(order.totalAmount)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "Laba: ${Formatters.formatRupiah(profit)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (profit >= 0) StatusSelesai else StatusDanger
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (matchedSetoran != null) {
+                    Text(
+                        text = "Ref: ${matchedSetoran.depositCode}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+                if (matchedSetoran == null) {
+                    OutlinedButton(
+                        onClick = onRecordSetoran,
+                        modifier = Modifier.testTag("record_order_setoran_${order.id}")
+                    ) {
+                        Text("Catat Setoran")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SetoranCard(
     setoran: Setoran,
     onVerify: () -> Unit,
@@ -319,6 +574,13 @@ private fun SetoranCard(
                     color = TextSecondary
                 )
             }
+            if (setoran.notes.isNotEmpty()) {
+                Text(
+                    text = setoran.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -354,19 +616,19 @@ private fun SetoranCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateSetoranBottomSheet(
-    suggestedAmount: Int,
+    draft: SetoranDraft,
     onDismiss: () -> Unit,
     onSubmit: (amount: Int, method: String, depositorName: String, referenceNo: String, notes: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var amountText by remember(suggestedAmount) {
-        mutableStateOf(if (suggestedAmount > 0) suggestedAmount.toString() else "")
+    var amountText by remember(draft) {
+        mutableStateOf(if (draft.amount > 0) draft.amount.toString() else "")
     }
     var method by remember { mutableStateOf("Transfer BCA") }
     var methodExpanded by remember { mutableStateOf(false) }
     var depositorName by remember { mutableStateOf("") }
-    var referenceNo by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
+    var referenceNo by remember(draft) { mutableStateOf(draft.referenceNo) }
+    var notes by remember(draft) { mutableStateOf(draft.notes) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

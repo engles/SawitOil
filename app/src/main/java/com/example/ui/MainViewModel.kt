@@ -12,6 +12,8 @@ import com.example.data.model.Setoran
 import com.example.data.remote.SawitApiService
 import com.example.util.Formatters
 import com.example.util.NotificationHelper
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +51,7 @@ data class ReportsUiState(
 
 data class SetoranUiState(
     val list: List<Setoran> = emptyList(),
+    val completedOrders: List<Order> = emptyList(),
     val belumDisetor: Int = 0,
     val completedBuyAmount: Int = 0,
     val isLoading: Boolean = true,
@@ -304,11 +307,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             try {
-                val list = api.fetchSetoran()
-                val report = api.fetchReports("semua")
+                val (list, report, completedOrders) = coroutineScope {
+                    val setoranDeferred = async { api.fetchSetoran() }
+                    val reportDeferred = async { api.fetchReports("semua") }
+                    val ordersDeferred = async { api.fetchOrders("selesai") }
+                    Triple(
+                        setoranDeferred.await(),
+                        reportDeferred.await(),
+                        ordersDeferred.await()
+                    )
+                }
                 _setoranState.update {
                     it.copy(
                         list = list,
+                        completedOrders = completedOrders,
                         belumDisetor = report.belumDisetor,
                         completedBuyAmount = report.completedBuyAmount,
                         isLoading = false,
@@ -321,7 +333,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        error = if (silent && it.list.isNotEmpty()) it.error else (e.message ?: "Error memuat setoran")
+                        error = if (silent && (it.list.isNotEmpty() || it.completedOrders.isNotEmpty())) {
+                            it.error
+                        } else {
+                            (e.message ?: "Error memuat setoran")
+                        }
                     )
                 }
                 if (!silent) {
