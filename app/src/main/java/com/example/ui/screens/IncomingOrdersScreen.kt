@@ -23,9 +23,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,12 +56,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.Order
@@ -71,6 +80,8 @@ import com.example.ui.theme.StatusDiproses
 import com.example.ui.theme.StatusSelesai
 import com.example.ui.theme.TextSecondary
 import com.example.util.Formatters
+import com.example.util.Receipt58mmPrinter
+import com.example.util.ReceiptAlign
 
 private val orderFilters = listOf(
     "semua" to "Semua",
@@ -86,7 +97,9 @@ fun IncomingOrdersScreen(
     viewModel: MainViewModel
 ) {
     val state by viewModel.ordersState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var selectedOrder by remember { mutableStateOf<Order?>(null) }
+    var receiptOrder by remember { mutableStateOf<Order?>(null) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -210,9 +223,26 @@ fun IncomingOrdersScreen(
         OrderDetailBottomSheet(
             order = order,
             onDismiss = { selectedOrder = null },
+            onPrintReceipt = {
+                selectedOrder = null
+                receiptOrder = order
+            },
             onChangeStatus = { nextStatus ->
                 selectedOrder = null
                 viewModel.changeOrderStatus(order, nextStatus)
+            }
+        )
+    }
+
+    receiptOrder?.let { order ->
+        Receipt58mmPreviewDialog(
+            order = order,
+            onDismiss = { receiptOrder = null },
+            onPrint58mm = {
+                Receipt58mmPrinter.printOrderReceipt58mm(context, order)
+            },
+            onShareText = {
+                Receipt58mmPrinter.shareOrderReceiptText(context, order)
             }
         )
     }
@@ -337,6 +367,7 @@ private fun OrderCard(
 private fun OrderDetailBottomSheet(
     order: Order,
     onDismiss: () -> Unit,
+    onPrintReceipt: () -> Unit,
     onChangeStatus: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -490,6 +521,130 @@ private fun OrderDetailBottomSheet(
                         modifier = Modifier.testTag("order_action_dibatalkan")
                     ) {
                         Text("Batalkan")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onPrintReceipt,
+                    modifier = Modifier.testTag("order_action_print_58mm")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Print,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cetak Nota 58mm")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Receipt58mmPreviewDialog(
+    order: Order,
+    onDismiss: () -> Unit,
+    onPrint58mm: () -> Unit,
+    onShareText: () -> Unit
+) {
+    val lines = remember(order) { Receipt58mmPrinter.buildReceiptLines(order) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = CardSurface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Pratinjau Nota 58mm",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Ukuran kertas thermal 58mm (32 kolom)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text("Tutup")
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFFFDF9),
+                    border = BorderStroke(1.dp, CardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(14.dp)
+                    ) {
+                        lines.forEach { line ->
+                            Text(
+                                text = line.text,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = if (line.large) 13.sp else 11.5.sp,
+                                lineHeight = if (line.large) 17.sp else 15.sp,
+                                fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
+                                textAlign = if (line.align == ReceiptAlign.CENTER) TextAlign.Center else TextAlign.Start,
+                                color = Color(0xFF111827),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onShareText,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("share_receipt_text_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bagikan")
+                    }
+                    Button(
+                        onClick = onPrint58mm,
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(48.dp)
+                            .testTag("print_receipt_58mm_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Print,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Cetak 58mm")
                     }
                 }
             }
