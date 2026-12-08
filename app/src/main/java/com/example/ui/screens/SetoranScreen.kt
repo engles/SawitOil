@@ -177,6 +177,20 @@ fun SetoranScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.6f)
                                 )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                val totalSudahDisetor = state.totalSetoranVerified + state.totalSetoranPending
+                                val sudahDisetorText = if (state.totalSetoranPending > 0) {
+                                    "Total sudah disetor: ${Formatters.formatRupiah(totalSudahDisetor)} (Terverifikasi: ${Formatters.formatRupiah(state.totalSetoranVerified)})"
+                                } else {
+                                    "Total sudah disetor: ${Formatters.formatRupiah(totalSudahDisetor)}"
+                                }
+                                Text(
+                                    text = sudahDisetorText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF86EFAC),
+                                    modifier = Modifier.testTag("setoran_total_sudah_disetor")
+                                )
                             }
                         }
                     }

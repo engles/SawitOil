@@ -66,6 +66,8 @@ data class SetoranUiState(
     val completedOrders: List<Order> = emptyList(),
     val belumDisetor: Int = 0,
     val completedBuyAmount: Int = 0,
+    val totalSetoranVerified: Int = 0,
+    val totalSetoranPending: Int = 0,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null
@@ -524,6 +526,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         completedOrders = completedOrders,
                         belumDisetor = report.belumDisetor,
                         completedBuyAmount = report.completedBuyAmount,
+                        totalSetoranVerified = report.totalSetoranVerified,
+                        totalSetoranPending = report.totalSetoranPending,
                         isLoading = false,
                         isRefreshing = false,
                         error = null
