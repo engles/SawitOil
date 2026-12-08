@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Inventory2
@@ -37,10 +39,13 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +80,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,6 +97,8 @@ import com.example.ui.theme.AmberDark
 import com.example.ui.theme.AmberSurfaceTint
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSurface
+import com.example.ui.theme.StatusDanger
+import com.example.ui.theme.StatusSelesai
 import com.example.ui.theme.TextSecondary
 
 private data class NavTabItem(
@@ -145,10 +154,13 @@ fun SawitNiagaApp(
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val baseUrl by viewModel.baseUrl.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
+    val adminUsername by viewModel.adminUsername.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
+    var showLoginDialog by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -253,6 +265,20 @@ fun SawitNiagaApp(
                                     contentDescription = "Pengaturan Server Flask"
                                 )
                             }
+                            IconButton(
+                                onClick = { showLoginDialog = true },
+                                modifier = Modifier.testTag("admin_login_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (isAdminLoggedIn) {
+                                        Icons.AutoMirrored.Outlined.Logout
+                                    } else {
+                                        Icons.AutoMirrored.Outlined.Login
+                                    },
+                                    contentDescription = if (isAdminLoggedIn) "Sesi Admin Aktif" else "Login Admin",
+                                    tint = if (isAdminLoggedIn) StatusSelesai else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     )
                 },
@@ -324,6 +350,30 @@ fun SawitNiagaApp(
                 showServerDialog = false
             }
         )
+    }
+
+    if (showLoginDialog) {
+        if (isAdminLoggedIn) {
+            AdminSessionDialog(
+                username = adminUsername ?: "admin",
+                onDismiss = { showLoginDialog = false },
+                onLogout = {
+                    viewModel.logoutAdmin()
+                    showLoginDialog = false
+                }
+            )
+        } else {
+            AdminLoginDialog(
+                onDismiss = { showLoginDialog = false },
+                onLogin = { username, password ->
+                    val success = viewModel.loginAdmin(username, password)
+                    if (success) {
+                        showLoginDialog = false
+                    }
+                    success
+                }
+            )
+        }
     }
 }
 
@@ -462,6 +512,140 @@ private fun ServerConfigDialog(
                 modifier = Modifier.testTag("save_server_url_button")
             ) {
                 Text(stringResource(R.string.action_save))
+            }
+        }
+    )
+}
+
+@Composable
+private fun AdminLoginDialog(
+    onDismiss: () -> Unit,
+    onLogin: (username: String, password: String) -> Boolean
+) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Login Admin") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Masuk sebagai admin untuk mengaktifkan tombol hapus semua order, bersihkan setoran, dan hapus semua produk.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = {
+                        username = it
+                        errorMessage = null
+                    },
+                    label = { Text("Username") },
+                    placeholder = { Text("admin") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_username_input")
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it
+                        errorMessage = null
+                    },
+                    label = { Text("Password") },
+                    placeholder = { Text("admin") },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) {
+                                    Icons.Outlined.VisibilityOff
+                                } else {
+                                    Icons.Outlined.Visibility
+                                },
+                                contentDescription = if (passwordVisible) {
+                                    "Sembunyikan password"
+                                } else {
+                                    "Tampilkan password"
+                                }
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_password_input")
+                )
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorMessage ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StatusDanger,
+                        modifier = Modifier.testTag("admin_login_error")
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val ok = onLogin(username, password)
+                    if (!ok) {
+                        errorMessage = "Username atau password salah. (Default: admin / admin)"
+                    }
+                },
+                modifier = Modifier.testTag("submit_admin_login_button")
+            ) {
+                Text("Login")
+            }
+        }
+    )
+}
+
+@Composable
+private fun AdminSessionDialog(
+    username: String,
+    onDismiss: () -> Unit,
+    onLogout: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sesi Admin Aktif") },
+        text = {
+            Text(
+                text = "Anda sedang login sebagai \"$username\". Fitur Hapus Semua Order, Bersihkan Riwayat Setoran, dan Hapus Semua Produk sedang aktif.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Tutup")
+            }
+        },
+        confirmButton = {
+            Button(
+                colors = ButtonDefaults.buttonColors(containerColor = StatusDanger),
+                onClick = onLogout,
+                modifier = Modifier.testTag("admin_logout_button")
+            ) {
+                Text("Logout")
             }
         }
     )

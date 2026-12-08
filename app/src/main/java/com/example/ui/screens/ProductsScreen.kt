@@ -79,6 +79,7 @@ fun ProductsScreen(
     viewModel: MainViewModel
 ) {
     val state by viewModel.productsState.collectAsStateWithLifecycle()
+    val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
     var showFormSheet by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var productToDelete by remember { mutableStateOf<Product?>(null) }
@@ -126,7 +127,7 @@ fun ProductsScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
-                            if (state.products.isNotEmpty()) {
+                            if (isAdminLoggedIn && state.products.isNotEmpty()) {
                                 TextButton(
                                     onClick = { showDeleteAllDialog = true },
                                     modifier = Modifier.testTag("delete_all_products_button")

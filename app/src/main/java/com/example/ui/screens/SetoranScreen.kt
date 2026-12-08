@@ -105,6 +105,7 @@ fun SetoranScreen(
     viewModel: MainViewModel
 ) {
     val state by viewModel.setoranState.collectAsStateWithLifecycle()
+    val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
     var activeFilter by remember { mutableStateOf(SetoranViewFilter.ALL) }
     var draftToCreate by remember { mutableStateOf<SetoranDraft?>(null) }
     var setoranToDelete by remember { mutableStateOf<Setoran?>(null) }
@@ -281,7 +282,7 @@ fun SetoranScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
-                                if (state.list.isNotEmpty()) {
+                                if (isAdminLoggedIn && state.list.isNotEmpty()) {
                                     TextButton(
                                         onClick = { showClearAllDialog = true },
                                         modifier = Modifier.testTag("clear_all_setoran_button")

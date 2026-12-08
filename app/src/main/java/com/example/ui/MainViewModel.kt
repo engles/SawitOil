@@ -108,7 +108,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
+    private val _isAdminLoggedIn = MutableStateFlow(false)
+    val isAdminLoggedIn: StateFlow<Boolean> = _isAdminLoggedIn.asStateFlow()
+
+    private val _adminUsername = MutableStateFlow<String?>(null)
+    val adminUsername: StateFlow<String?> = _adminUsername.asStateFlow()
+
     private var lastSeenNotifId = 0
+
+    companion object {
+        private const val DEFAULT_ADMIN_USER = "admin"
+        private const val DEFAULT_ADMIN_PASS = "admin"
+    }
+
+    fun loginAdmin(username: String, password: String): Boolean {
+        val cleanUser = username.trim()
+        return if (cleanUser == DEFAULT_ADMIN_USER && password == DEFAULT_ADMIN_PASS) {
+            _isAdminLoggedIn.value = true
+            _adminUsername.value = cleanUser
+            _snackbarEvents.tryEmit("Login admin berhasil ($cleanUser)")
+            true
+        } else {
+            false
+        }
+    }
+
+    fun logoutAdmin() {
+        _isAdminLoggedIn.value = false
+        _adminUsername.value = null
+        _snackbarEvents.tryEmit("Anda telah keluar dari sesi admin")
+    }
 
     init {
         viewModelScope.launch {
@@ -287,6 +316,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteAllOrders() {
+        if (!_isAdminLoggedIn.value) {
+            _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus semua order")
+            return
+        }
         viewModelScope.launch {
             try {
                 api.deleteAllOrders()
@@ -605,6 +638,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearAllSetoran() {
+        if (!_isAdminLoggedIn.value) {
+            _snackbarEvents.tryEmit("Login admin diperlukan untuk membersihkan riwayat setoran")
+            return
+        }
         viewModelScope.launch {
             try {
                 api.clearAllSetoran()
@@ -713,6 +750,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteAllProducts() {
+        if (!_isAdminLoggedIn.value) {
+            _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus semua produk")
+            return
+        }
         viewModelScope.launch {
             try {
                 api.deleteAllProducts()

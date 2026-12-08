@@ -116,6 +116,7 @@ fun IncomingOrdersScreen(
 ) {
     val state by viewModel.ordersState.collectAsStateWithLifecycle()
     val productsState by viewModel.productsState.collectAsStateWithLifecycle()
+    val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedOrder by remember { mutableStateOf<Order?>(null) }
     var receiptOrder by remember { mutableStateOf<Order?>(null) }
@@ -170,23 +171,25 @@ fun IncomingOrdersScreen(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    TextButton(
-                        onClick = { showDeleteAllDialog = true },
-                        modifier = Modifier.testTag("delete_all_orders_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteSweep,
-                            contentDescription = null,
-                            tint = StatusDanger,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Hapus Semua Order",
-                            color = StatusDanger,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    if (isAdminLoggedIn) {
+                        TextButton(
+                            onClick = { showDeleteAllDialog = true },
+                            modifier = Modifier.testTag("delete_all_orders_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteSweep,
+                                contentDescription = null,
+                                tint = StatusDanger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Hapus Semua Order",
+                                color = StatusDanger,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
