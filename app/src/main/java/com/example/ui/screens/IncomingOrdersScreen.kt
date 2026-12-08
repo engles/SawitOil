@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -275,6 +276,27 @@ private fun OrderCard(
                     color = orderStatusColor(order.status)
                 )
             }
+            val formattedDateTime = remember(order.createdAt) {
+                Formatters.formatOrderDateTime(order.createdAt)
+            }
+            if (formattedDateTime.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = formattedDateTime,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        modifier = Modifier.testTag("order_datetime_${order.id}")
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = if (order.storeName.isNotEmpty()) {
@@ -345,6 +367,27 @@ private fun OrderDetailBottomSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = orderStatusColor(order.status)
                 )
+            }
+            val detailDateTime = remember(order.createdAt) {
+                Formatters.formatOrderDateTime(order.createdAt)
+            }
+            if (detailDateTime.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = detailDateTime,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        modifier = Modifier.testTag("order_detail_datetime")
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(

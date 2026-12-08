@@ -5,15 +5,21 @@ import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 
 object Formatters {
-    private val idSymbols = DecimalFormatSymbols(Locale("id", "ID")).apply {
+    private val idLocale = Locale("id", "ID")
+    private val idSymbols = DecimalFormatSymbols(idLocale).apply {
         groupingSeparator = '.'
         decimalSeparator = ','
     }
 
     private val intFormatter = DecimalFormat("#,###", idSymbols)
+    private val indonesianMonths = arrayOf(
+        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+        "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    )
 
     fun formatRupiah(amount: Int): String = formatRupiah(amount.toLong())
 
@@ -30,7 +36,78 @@ object Formatters {
         }
     }
 
+    private val utcTimeZone: TimeZone = TimeZone.getTimeZone("UTC")
+    private val utcPlus7TimeZone: TimeZone = TimeZone.getTimeZone("GMT+7")
+
     fun todayIsoDate(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.ID).format(Date())
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = utcPlus7TimeZone
+        }.format(Date())
+    }
+
+    fun formatOrderDateTime(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+
+        val parsedDate = parseTimestamp(trimmed) ?: return trimmed
+        val cal = java.util.Calendar.getInstance(utcPlus7TimeZone).apply {
+            time = parsedDate
+        }
+        val day = String.format(Locale.US, "%02d", cal.get(java.util.Calendar.DAY_OF_MONTH))
+        val month = indonesianMonths[cal.get(java.util.Calendar.MONTH)]
+        val year = cal.get(java.util.Calendar.YEAR)
+        val hour = String.format(Locale.US, "%02d", cal.get(java.util.Calendar.HOUR_OF_DAY))
+        val minute = String.format(Locale.US, "%02d", cal.get(java.util.Calendar.MINUTE))
+        return "$day $month $year · $hour:$minute WIB"
+    }
+
+    private fun parseTimestamp(input: String): Date? {
+        val tzPatterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ssZ",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "EEE, dd MMM yyyy HH:mm:ss zzz"
+        )
+        for (pattern in tzPatterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                    if (pattern.endsWith("'Z'")) {
+                        timeZone = utcTimeZone
+                    }
+                }
+                sdf.parse(input)?.let { return it }
+            } catch (_: Exception) {
+            }
+        }
+
+        val utcNaivePatterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSSSS",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd HH:mm:ss.SSS",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "dd-MM-yyyy HH:mm:ss",
+            "dd-MM-yyyy HH:mm",
+            "dd/MM/yyyy HH:mm:ss",
+            "dd/MM/yyyy HH:mm"
+        )
+        for (pattern in utcNaivePatterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                    timeZone = utcTimeZone
+                }
+                sdf.parse(input)?.let { return it }
+            } catch (_: Exception) {
+            }
+        }
+
+        return null
     }
 }
