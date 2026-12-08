@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.ServerPreferences
 import com.example.data.model.AppNotification
 import com.example.data.model.Order
+import com.example.data.model.OrderItem
 import com.example.data.model.OrderReport
 import com.example.data.model.PaymentBreakdown
 import com.example.data.model.Product
@@ -233,6 +234,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         error = if (silent && it.orders.isNotEmpty()) it.error else (e.message ?: "Gagal memuat orderan")
                     )
                 }
+            }
+        }
+    }
+
+    fun createOrder(
+        draftOrder: Order,
+        onSuccess: (Order) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val created = api.createOrder(
+                    customerName = draftOrder.customerName,
+                    storeName = draftOrder.storeName,
+                    phone = draftOrder.phone,
+                    address = draftOrder.address,
+                    paymentMethod = draftOrder.paymentMethod,
+                    notes = draftOrder.notes,
+                    items = draftOrder.items,
+                    totalLiters = draftOrder.totalLiters,
+                    totalAmount = draftOrder.totalAmount,
+                    totalBuyAmount = draftOrder.totalBuyAmount
+                )
+                val resolved = if (created.createdAt.isBlank()) {
+                    created.copy(createdAt = draftOrder.createdAt)
+                } else created
+                _snackbarEvents.tryEmit("Order ${resolved.orderCode} berhasil dibuat")
+                loadOrders()
+                loadReports(silent = true)
+                loadProducts(silent = true)
+                onSuccess(resolved)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menyimpan order")
             }
         }
     }

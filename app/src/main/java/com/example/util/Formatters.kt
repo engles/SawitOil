@@ -54,6 +54,12 @@ object Formatters {
         }.format(cal.time)
     }
 
+    fun nowUtcTimestamp(): String {
+        return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = utcTimeZone
+        }.format(Date())
+    }
+
     fun formatOrderDateTime(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""

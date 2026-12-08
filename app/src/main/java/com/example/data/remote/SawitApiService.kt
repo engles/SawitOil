@@ -3,6 +3,7 @@ package com.example.data.remote
 import com.example.BuildConfig
 import com.example.data.model.AppNotification
 import com.example.data.model.Order
+import com.example.data.model.OrderItem
 import com.example.data.model.OrderReport
 import com.example.data.model.Product
 import com.example.data.model.Setoran
@@ -52,6 +53,79 @@ class SawitApiService(
                 for (i in 0 until arr.length()) {
                     arr.optJSONObject(i)?.let { add(Order.fromJson(it)) }
                 }
+            }
+        }
+    }
+
+    suspend fun createOrder(
+        customerName: String,
+        storeName: String,
+        phone: String,
+        address: String,
+        paymentMethod: String,
+        notes: String,
+        items: List<OrderItem>,
+        totalLiters: Double,
+        totalAmount: Int,
+        totalBuyAmount: Int
+    ): Order = withContext(Dispatchers.IO) {
+        val itemsArray = JSONArray().apply {
+            items.forEach { item ->
+                put(
+                    JSONObject()
+                        .put("product_id", item.productId)
+                        .put("product_name", item.productName)
+                        .put("qty", item.qty)
+                        .put("unit_price", item.unitPrice)
+                        .put("unit_buy_price", item.unitBuyPrice)
+                        .put("liters_per_unit", item.litersPerUnit)
+                        .put("subtotal", item.subtotal)
+                        .put("buy_subtotal", item.buySubtotal)
+                )
+            }
+        }
+        val payload = JSONObject()
+            .put("customer_name", customerName)
+            .put("store_name", storeName)
+            .put("phone", phone)
+            .put("address", address)
+            .put("payment_method", paymentMethod)
+            .put("notes", notes)
+            .put("total_liters", totalLiters)
+            .put("total_amount", totalAmount)
+            .put("total_buy_amount", totalBuyAmount)
+            .put("items", itemsArray)
+            .toString()
+
+        val req = Request.Builder()
+            .url("$baseUrl/api/orders")
+            .post(payload.toRequestBody(jsonMediaType))
+            .build()
+        client.newCall(req).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (res.code != 201 && !res.isSuccessful) {
+                throw IllegalStateException("Gagal membuat order (${res.code})")
+            }
+            val obj = runCatching { JSONObject(body) }.getOrNull()
+            if (obj != null && (obj.has("order_code") || obj.has("id"))) {
+                Order.fromJson(obj)
+            } else {
+                Order(
+                    id = 0,
+                    orderCode = obj?.optString("order_code")?.takeIf { it.isNotBlank() } ?: "ORD-BARU",
+                    customerName = customerName,
+                    storeName = storeName,
+                    phone = phone,
+                    address = address,
+                    paymentMethod = paymentMethod,
+                    notes = notes,
+                    totalLiters = totalLiters,
+                    totalAmount = totalAmount,
+                    totalBuyAmount = totalBuyAmount,
+                    status = "baru",
+                    createdAt = "",
+                    items = items
+                )
             }
         }
     }
