@@ -12,6 +12,8 @@ import com.example.data.model.PaymentBreakdown
 import com.example.data.model.Product
 import com.example.data.model.Setoran
 import com.example.data.remote.SawitApiService
+import com.example.service.OrderMonitorService
+import com.example.service.OrderNotificationWorker
 import com.example.util.Formatters
 import com.example.util.NotificationHelper
 import kotlinx.coroutines.async
@@ -120,7 +122,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _printReportTitle = MutableStateFlow(ServerPreferences.DEFAULT_PRINT_TITLE)
     val printReportTitle: StateFlow<String> = _printReportTitle.asStateFlow()
 
+    private val _isRealtimeMonitorEnabled = MutableStateFlow(true)
+    val isRealtimeMonitorEnabled: StateFlow<Boolean> = _isRealtimeMonitorEnabled.asStateFlow()
+
+    private val _openNotificationsRequest = MutableStateFlow(false)
+    val openNotificationsRequest: StateFlow<Boolean> = _openNotificationsRequest.asStateFlow()
+
     private var lastSeenNotifId = 0
+    private var locallyReadNotifIds: Set<Int> = emptySet()
 
     companion object {
         private const val DEFAULT_ADMIN_USER = "admin"
@@ -153,11 +162,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val savedTitle = preferences.printReportTitleFlow.first()
             _printReportTitle.value = savedTitle
 
+            locallyReadNotifIds = preferences.readNotificationIdsFlow.first()
+            lastSeenNotifId = preferences.lastNotifiedIdFlow.first()
+
+            val savedMonitor = preferences.isRealtimeMonitorEnabledFlow.first()
+            _isRealtimeMonitorEnabled.value = savedMonitor
+
             val savedUrl = preferences.baseUrlFlow.first()
             _baseUrl.value = savedUrl
             api.updateBaseUrl(savedUrl)
 
-            pollNotifications(initial = true)
+            OrderNotificationWorker.schedule(getApplication())
+            if (savedMonitor && NotificationHelper.hasNotificationPermission(getApplication())) {
+                OrderMonitorService.start(getApplication())
+            }
+
+            pollNotifications(initial = lastSeenNotifId == 0)
             loadOrders()
             loadReports()
             loadSetoran()
@@ -187,6 +207,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleRealtimeMonitor() {
+        val next = !_isRealtimeMonitorEnabled.value
+        _isRealtimeMonitorEnabled.value = next
+        viewModelScope.launch {
+            preferences.saveRealtimeMonitorEnabled(next)
+        }
+        if (next) {
+            OrderNotificationWorker.schedule(getApplication())
+            OrderMonitorService.start(getApplication())
+            _snackbarEvents.tryEmit("Notifikasi latar belakang aktif")
+        } else {
+            OrderMonitorService.stop(getApplication())
+            _snackbarEvents.tryEmit("Monitor real-time dimatikan (cek berkala tetap aktif)")
+        }
+    }
+
+    fun requestOpenNotificationsSheet() {
+        _openNotificationsRequest.value = true
+        pollNotifications(initial = false)
+    }
+
+    fun consumeOpenNotificationsRequest() {
+        _openNotificationsRequest.value = false
+    }
+
     fun updatePrintReportTitle(rawTitle: String) {
         val clean = rawTitle.trim().ifEmpty { ServerPreferences.DEFAULT_PRINT_TITLE }
         _printReportTitle.value = clean
@@ -210,6 +255,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val clean = SawitApiService.sanitizeUrl(rawUrl)
             preferences.saveBaseUrl(clean)
+            preferences.resetLastNotifiedId()
             api.updateBaseUrl(clean)
             _baseUrl.value = clean
             lastSeenNotifId = 0
@@ -225,7 +271,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pollNotifications(initial: Boolean = false) {
         viewModelScope.launch {
             try {
-                val list = api.fetchNotifications()
+                val rawList = api.fetchNotifications()
+                val list = rawList.map { n ->
+                    if (locallyReadNotifIds.contains(n.id)) n.copy(isRead = true) else n
+                }
                 if (!initial && list.isNotEmpty()) {
                     val newer = list.filter { it.id > lastSeenNotifId && !it.isRead }
                     newer.forEach { n ->
@@ -239,7 +288,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _notifications.value = list
                 if (list.isNotEmpty()) {
-                    lastSeenNotifId = maxOf(lastSeenNotifId, list.maxOf { it.id })
+                    val maxId = list.maxOf { it.id }
+                    if (maxId > lastSeenNotifId) {
+                        lastSeenNotifId = maxId
+                        preferences.saveLastNotifiedId(maxId)
+                    }
                 }
             } catch (_: Exception) {
                 // Abaikan error jaringan sementara saat polling latar belakang
@@ -247,8 +300,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markAllNotificationsRead() {
+    fun markNotificationRead(notification: AppNotification) {
+        if (notification.isRead) return
+        locallyReadNotifIds = locallyReadNotifIds + notification.id
+        _notifications.update { current ->
+            current.map { item ->
+                if (item.id == notification.id) item.copy(isRead = true) else item
+            }
+        }
         viewModelScope.launch {
+            preferences.addReadNotificationIds(listOf(notification.id))
+            runCatching { api.markNotificationRead(notification.id) }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        val allIds = _notifications.value.map { it.id }
+        if (allIds.isNotEmpty()) {
+            locallyReadNotifIds = locallyReadNotifIds + allIds
+            _notifications.update { current -> current.map { it.copy(isRead = true) } }
+        }
+        viewModelScope.launch {
+            preferences.addReadNotificationIds(allIds)
             try {
                 api.markAllNotificationsRead()
                 pollNotifications(initial = true)

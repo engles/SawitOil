@@ -399,6 +399,23 @@ class SawitApiService(
         }
     }
 
+    suspend fun markNotificationRead(notificationId: Int) = withContext(Dispatchers.IO) {
+        val patchReq = Request.Builder()
+            .url("$baseUrl/api/notifications/$notificationId/read")
+            .patch("{}".toRequestBody(jsonMediaType))
+            .build()
+        client.newCall(patchReq).execute().use { res ->
+            if (res.isSuccessful) return@withContext
+            if (res.code == 404 || res.code == 405) {
+                val postReq = Request.Builder()
+                    .url("$baseUrl/api/notifications/$notificationId/read")
+                    .post("{}".toRequestBody(jsonMediaType))
+                    .build()
+                client.newCall(postReq).execute().close()
+            }
+        }
+    }
+
     suspend fun markAllNotificationsRead() = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url("$baseUrl/api/notifications/read-all")

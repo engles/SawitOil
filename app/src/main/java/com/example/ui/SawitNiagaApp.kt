@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Visibility
@@ -96,6 +98,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.model.AppNotification
 import com.example.data.model.Order
+import com.example.service.OrderMonitorService
+import com.example.service.OrderNotificationWorker
 import com.example.ui.components.OrderFormBottomSheet
 import com.example.ui.components.Receipt58mmPreviewDialog
 import com.example.ui.screens.IncomingOrdersScreen
@@ -164,6 +168,8 @@ fun SawitNiagaApp(
     val adminUsername by viewModel.adminUsername.collectAsStateWithLifecycle()
     val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
     val printReportTitle by viewModel.printReportTitle.collectAsStateWithLifecycle()
+    val isRealtimeMonitorEnabled by viewModel.isRealtimeMonitorEnabled.collectAsStateWithLifecycle()
+    val openNotificationsRequest by viewModel.openNotificationsRequest.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showNotificationsSheet by remember { mutableStateOf(false) }
@@ -176,9 +182,17 @@ fun SawitNiagaApp(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        if (granted) {
+            OrderNotificationWorker.schedule(context)
+            if (isRealtimeMonitorEnabled) {
+                OrderMonitorService.start(context)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
+        OrderNotificationWorker.schedule(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -186,7 +200,18 @@ fun SawitNiagaApp(
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else if (isRealtimeMonitorEnabled) {
+                OrderMonitorService.start(context)
             }
+        } else if (isRealtimeMonitorEnabled) {
+            OrderMonitorService.start(context)
+        }
+    }
+
+    LaunchedEffect(openNotificationsRequest) {
+        if (openNotificationsRequest) {
+            showNotificationsSheet = true
+            viewModel.consumeOpenNotificationsRequest()
         }
     }
 
@@ -357,6 +382,27 @@ fun SawitNiagaApp(
                                         },
                                         modifier = Modifier.testTag("menu_item_toggle_theme")
                                     )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text("Notif Latar Belakang")
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.NotificationsActive,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            Switch(
+                                                checked = isRealtimeMonitorEnabled,
+                                                onCheckedChange = null
+                                            )
+                                        },
+                                        onClick = {
+                                            viewModel.toggleRealtimeMonitor()
+                                        },
+                                        modifier = Modifier.testTag("menu_item_toggle_bg_notif")
+                                    )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                                     DropdownMenuItem(
                                         text = {
@@ -443,6 +489,9 @@ fun SawitNiagaApp(
         NotificationsBottomSheet(
             notifications = notifications,
             onDismiss = { showNotificationsSheet = false },
+            onNotificationClick = { notification ->
+                viewModel.markNotificationRead(notification)
+            },
             onMarkAllRead = {
                 viewModel.markAllNotificationsRead()
                 showNotificationsSheet = false
@@ -532,6 +581,7 @@ fun SawitNiagaApp(
 private fun NotificationsBottomSheet(
     notifications: List<AppNotification>,
     onDismiss: () -> Unit,
+    onNotificationClick: (AppNotification) -> Unit,
     onMarkAllRead: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
@@ -588,7 +638,10 @@ private fun NotificationsBottomSheet(
                 ) {
                     items(notifications, key = { it.id }) { n ->
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNotificationClick(n) }
+                                .testTag("notification_item_${n.id}"),
                             shape = RoundedCornerShape(12.dp),
                             color = if (n.isRead) {
                                 MaterialTheme.colorScheme.surface
@@ -616,13 +669,15 @@ private fun NotificationsBottomSheet(
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    if (!n.isRead) {
-                                        Text(
-                                            text = "BARU",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
+                                    Text(
+                                        text = if (n.isRead) "Dibaca" else "BARU",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (n.isRead) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        }
+                                    )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(

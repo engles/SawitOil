@@ -5,7 +5,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.remote.SawitApiService
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +19,9 @@ class ServerPreferences(private val context: Context) {
     private val baseUrlKey = stringPreferencesKey("flask_base_url")
     private val darkModeKey = booleanPreferencesKey("dark_mode_enabled")
     private val printReportTitleKey = stringPreferencesKey("print_report_title")
+    private val lastNotifiedIdKey = intPreferencesKey("last_notified_id")
+    private val readNotificationIdsKey = stringSetPreferencesKey("read_notification_ids")
+    private val realtimeMonitorKey = booleanPreferencesKey("realtime_bg_monitor_enabled")
 
     val baseUrlFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
         prefs[baseUrlKey]?.takeIf { it.isNotBlank() } ?: SawitApiService.DEFAULT_BASE_URL
@@ -28,6 +33,21 @@ class ServerPreferences(private val context: Context) {
 
     val printReportTitleFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
         prefs[printReportTitleKey]?.takeIf { it.isNotBlank() } ?: DEFAULT_PRINT_TITLE
+    }
+
+    val lastNotifiedIdFlow: Flow<Int> = context.serverDataStore.data.map { prefs ->
+        prefs[lastNotifiedIdKey] ?: 0
+    }
+
+    val readNotificationIdsFlow: Flow<Set<Int>> = context.serverDataStore.data.map { prefs ->
+        prefs[readNotificationIdsKey]
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    val isRealtimeMonitorEnabledFlow: Flow<Boolean> = context.serverDataStore.data.map { prefs ->
+        prefs[realtimeMonitorKey] ?: true
     }
 
     suspend fun saveBaseUrl(url: String) {
@@ -47,6 +67,36 @@ class ServerPreferences(private val context: Context) {
         val clean = title.trim().ifEmpty { DEFAULT_PRINT_TITLE }
         context.serverDataStore.edit { prefs ->
             prefs[printReportTitleKey] = clean
+        }
+    }
+
+    suspend fun saveLastNotifiedId(id: Int) {
+        context.serverDataStore.edit { prefs ->
+            val current = prefs[lastNotifiedIdKey] ?: 0
+            if (id > current) {
+                prefs[lastNotifiedIdKey] = id
+            }
+        }
+    }
+
+    suspend fun resetLastNotifiedId() {
+        context.serverDataStore.edit { prefs ->
+            prefs[lastNotifiedIdKey] = 0
+        }
+    }
+
+    suspend fun addReadNotificationIds(ids: Collection<Int>) {
+        if (ids.isEmpty()) return
+        context.serverDataStore.edit { prefs ->
+            val existing = prefs[readNotificationIdsKey]?.toMutableSet() ?: mutableSetOf()
+            ids.forEach { existing.add(it.toString()) }
+            prefs[readNotificationIdsKey] = existing
+        }
+    }
+
+    suspend fun saveRealtimeMonitorEnabled(enabled: Boolean) {
+        context.serverDataStore.edit { prefs ->
+            prefs[realtimeMonitorKey] = enabled
         }
     }
 

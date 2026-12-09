@@ -15,6 +15,11 @@ val PlusJakartaSansFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Bold)
 )
 
+val RobotoMonoFontFamily = FontFamily(
+    Font(R.font.roboto_mono, FontWeight.Normal),
+    Font(R.font.roboto_mono, FontWeight.Bold)
+)
+
 val SawitTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,

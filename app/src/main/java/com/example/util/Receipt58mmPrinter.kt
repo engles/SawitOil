@@ -18,6 +18,8 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import androidx.core.content.res.ResourcesCompat
+import com.example.R
 import com.example.data.model.Order
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -185,7 +187,14 @@ object Receipt58mmPrinter {
             .build()
 
         val jobName = "Nota_${order.orderCode}_58mm"
-        printManager.print(jobName, Receipt58mmPrintAdapter(lines, contentHeightPts), attributes)
+        val monoTypeface = runCatching {
+            ResourcesCompat.getFont(activity, R.font.roboto_mono)
+        }.getOrNull() ?: Typeface.MONOSPACE
+        printManager.print(
+            jobName,
+            Receipt58mmPrintAdapter(lines, contentHeightPts, monoTypeface),
+            attributes
+        )
     }
 
     fun shareOrderReceiptText(
@@ -254,7 +263,8 @@ object Receipt58mmPrinter {
 
     private class Receipt58mmPrintAdapter(
         private val lines: List<ReceiptLine>,
-        private val contentHeightPts: Int
+        private val contentHeightPts: Int,
+        private val monoTypeface: Typeface
     ) : PrintDocumentAdapter() {
 
         private var pageWidthPts = PAPER_WIDTH_PTS
@@ -327,11 +337,11 @@ object Receipt58mmPrinter {
 
             val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
-                typeface = Typeface.MONOSPACE
+                typeface = monoTypeface
                 textSize = 7.2f
             }
             val boldPaint = Paint(normalPaint).apply {
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                typeface = Typeface.create(monoTypeface, Typeface.BOLD)
             }
             val largePaint = Paint(boldPaint).apply {
                 textSize = 8.6f

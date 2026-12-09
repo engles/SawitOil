@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +62,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.model.Order
 import com.example.data.model.OrderItem
 import com.example.data.model.Product
+import com.example.ui.theme.RobotoMonoFontFamily
 import com.example.ui.theme.StatusDanger
 import com.example.util.Formatters
 import com.example.util.Receipt58mmPrinter
@@ -482,7 +482,7 @@ fun Receipt58mmPreviewDialog(
                                     ) {
                                         Text(
                                             text = line.leftText,
-                                            fontFamily = FontFamily.Monospace,
+                                            fontFamily = RobotoMonoFontFamily,
                                             fontSize = if (line.large) 12.5.sp else 11.sp,
                                             lineHeight = if (line.large) 16.sp else 14.5.sp,
                                             fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
@@ -491,7 +491,7 @@ fun Receipt58mmPreviewDialog(
                                         )
                                         Text(
                                             text = line.rightText,
-                                            fontFamily = FontFamily.Monospace,
+                                            fontFamily = RobotoMonoFontFamily,
                                             fontSize = if (line.large) 12.5.sp else 11.sp,
                                             lineHeight = if (line.large) 16.sp else 14.5.sp,
                                             fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
@@ -504,7 +504,7 @@ fun Receipt58mmPreviewDialog(
                                 else -> {
                                     Text(
                                         text = line.text,
-                                        fontFamily = FontFamily.Monospace,
+                                        fontFamily = RobotoMonoFontFamily,
                                         fontSize = if (line.large) 13.sp else 11.sp,
                                         lineHeight = if (line.large) 17.sp else 14.5.sp,
                                         fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
