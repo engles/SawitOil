@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -28,6 +29,10 @@ enum class ReceiptAlign {
 
 data class ReceiptLine(
     val text: String,
+    val leftText: String? = null,
+    val rightText: String? = null,
+    val isDivider: Boolean = false,
+    val isDoubleDivider: Boolean = false,
     val bold: Boolean = false,
     val large: Boolean = false,
     val align: ReceiptAlign = ReceiptAlign.LEFT
@@ -38,7 +43,7 @@ object Receipt58mmPrinter {
     private const val PAPER_WIDTH_MM_MILS = 2283
     private const val PAPER_WIDTH_PTS = 164
     private const val COLS_58MM = 32
-    private const val HORIZONTAL_MARGIN_PTS = 8f
+    private const val HORIZONTAL_MARGIN_PTS = 10f
     private const val TOP_MARGIN_PTS = 10f
     private const val BOTTOM_MARGIN_PTS = 14f
 
@@ -50,12 +55,37 @@ object Receipt58mmPrinter {
         return buildList {
             add(ReceiptLine("SAWITNIAGA", bold = true, large = true, align = ReceiptAlign.CENTER))
             add(ReceiptLine("Nota Order Minyak Goreng", align = ReceiptAlign.CENTER))
-            add(ReceiptLine(doubleDivider))
-            add(ReceiptLine(twoColumn("No Order", order.orderCode), bold = true))
-            add(ReceiptLine("Tgl: $dateTime"))
-            add(ReceiptLine(twoColumn("Status", order.status.uppercase())))
-            add(ReceiptLine(twoColumn("Bayar", order.paymentMethod)))
-            add(ReceiptLine(divider))
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(
+                ReceiptLine(
+                    text = twoColumn("No Order", order.orderCode),
+                    leftText = "No Order",
+                    rightText = order.orderCode,
+                    bold = true
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Tanggal", dateTime),
+                    leftText = "Tanggal",
+                    rightText = dateTime
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Status", order.status.uppercase()),
+                    leftText = "Status",
+                    rightText = order.status.uppercase()
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Bayar", order.paymentMethod),
+                    leftText = "Bayar",
+                    rightText = order.paymentMethod
+                )
+            )
+            add(ReceiptLine(text = divider, isDivider = true))
             add(ReceiptLine("Pelanggan:", bold = true))
             wrapText(
                 if (order.storeName.isNotEmpty()) "${order.customerName} (${order.storeName})"
@@ -65,9 +95,9 @@ object Receipt58mmPrinter {
                 wrapText("HP: ${order.phone}").forEach { add(ReceiptLine(it)) }
             }
             if (order.address.isNotBlank()) {
-                wrapText("Almt: ${order.address}").forEach { add(ReceiptLine(it)) }
+                wrapText("Alamat: ${order.address}").forEach { add(ReceiptLine(it)) }
             }
-            add(ReceiptLine(divider))
+            add(ReceiptLine(text = divider, isDivider = true))
             add(ReceiptLine("RINCIAN ITEM", bold = true))
             order.items.forEach { item ->
                 wrapText(item.productName).forEach { line ->
@@ -75,26 +105,38 @@ object Receipt58mmPrinter {
                 }
                 val qtyPrice = "${item.qty} x ${Formatters.formatRupiah(item.unitPrice)}"
                 val subtotal = Formatters.formatRupiah(item.subtotal)
-                add(ReceiptLine(twoColumn(qtyPrice, subtotal)))
+                add(
+                    ReceiptLine(
+                        text = twoColumn(qtyPrice, subtotal),
+                        leftText = qtyPrice,
+                        rightText = subtotal
+                    )
+                )
             }
-            add(ReceiptLine(divider))
+            add(ReceiptLine(text = divider, isDivider = true))
+            val volumeText = "${Formatters.formatLiters(order.totalLiters)} L"
             add(
                 ReceiptLine(
-                    twoColumn("Total Volume", "${Formatters.formatLiters(order.totalLiters)} L")
+                    text = twoColumn("Total Volume", volumeText),
+                    leftText = "Total Volume",
+                    rightText = volumeText
                 )
             )
+            val totalBayarText = Formatters.formatRupiah(order.totalAmount)
             add(
                 ReceiptLine(
-                    twoColumn("TOTAL BAYAR", Formatters.formatRupiah(order.totalAmount)),
+                    text = twoColumn("TOTAL BAYAR", totalBayarText),
+                    leftText = "TOTAL BAYAR",
+                    rightText = totalBayarText,
                     bold = true,
                     large = true
                 )
             )
             if (order.notes.isNotBlank()) {
-                add(ReceiptLine(divider))
+                add(ReceiptLine(text = divider, isDivider = true))
                 wrapText("Catatan: ${order.notes}").forEach { add(ReceiptLine(it)) }
             }
-            add(ReceiptLine(doubleDivider))
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
             add(ReceiptLine("Terima kasih atas pesanan Anda", align = ReceiptAlign.CENTER))
             add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
         }
@@ -173,10 +215,17 @@ object Receipt58mmPrinter {
         return result
     }
 
+    private fun lineStepPts(line: ReceiptLine): Float = when {
+        line.isDoubleDivider -> 8f
+        line.isDivider -> 7f
+        line.large -> 12.5f
+        else -> 9.8f
+    }
+
     private fun estimateHeightPts(lines: List<ReceiptLine>): Int {
         var y = TOP_MARGIN_PTS
         lines.forEach { line ->
-            y += if (line.large) 12f else 9.5f
+            y += lineStepPts(line)
         }
         return (y + BOTTOM_MARGIN_PTS).roundToInt()
     }
@@ -263,34 +312,94 @@ object Receipt58mmPrinter {
             val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 typeface = Typeface.MONOSPACE
-                textSize = 7.4f
+                textSize = 7.2f
             }
             val boldPaint = Paint(normalPaint).apply {
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
             val largePaint = Paint(boldPaint).apply {
-                textSize = 9.0f
+                textSize = 8.6f
+            }
+            val dashedLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                strokeWidth = 0.6f
+                style = Paint.Style.STROKE
+                pathEffect = DashPathEffect(floatArrayOf(2.5f, 2f), 0f)
+            }
+            val solidLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                strokeWidth = 0.7f
+                style = Paint.Style.STROKE
             }
 
             val receiptWidth = minOf(pageWidthPts, PAPER_WIDTH_PTS).toFloat()
-            val startX = ((pageWidthPts - receiptWidth) / 2f).coerceAtLeast(0f) + HORIZONTAL_MARGIN_PTS
-            val centerX = ((pageWidthPts - receiptWidth) / 2f).coerceAtLeast(0f) + (receiptWidth / 2f)
+            val receiptOriginX = ((pageWidthPts - receiptWidth) / 2f).coerceAtLeast(0f)
+            val leftX = receiptOriginX + HORIZONTAL_MARGIN_PTS
+            val rightX = receiptOriginX + receiptWidth - HORIZONTAL_MARGIN_PTS
+            val centerX = (leftX + rightX) / 2f
+            val printableWidth = (rightX - leftX).coerceAtLeast(40f)
 
-            var y = TOP_MARGIN_PTS + 8f
+            var y = TOP_MARGIN_PTS + 7.5f
             lines.forEach { line ->
-                val paint = when {
-                    line.large -> largePaint
-                    line.bold -> boldPaint
-                    else -> normalPaint
+                when {
+                    line.isDoubleDivider -> {
+                        val lineY = y - 2.5f
+                        canvas.drawLine(leftX, lineY - 1.2f, rightX, lineY - 1.2f, solidLinePaint)
+                        canvas.drawLine(leftX, lineY + 1.0f, rightX, lineY + 1.0f, solidLinePaint)
+                    }
+                    line.isDivider -> {
+                        val lineY = y - 2.2f
+                        canvas.drawLine(leftX, lineY, rightX, lineY, dashedLinePaint)
+                    }
+                    line.leftText != null && line.rightText != null -> {
+                        val paint = when {
+                            line.large -> largePaint
+                            line.bold -> boldPaint
+                            else -> normalPaint
+                        }
+                        val baseSize = paint.textSize
+                        val minGap = 6f
+                        val combinedWidth = paint.measureText(line.leftText) + minGap + paint.measureText(line.rightText)
+                        if (combinedWidth > printableWidth) {
+                            paint.textScaleX = (printableWidth / combinedWidth).coerceIn(0.65f, 1f)
+                        }
+                        paint.textAlign = Paint.Align.LEFT
+                        canvas.drawText(line.leftText, leftX, y, paint)
+                        paint.textAlign = Paint.Align.RIGHT
+                        canvas.drawText(line.rightText, rightX, y, paint)
+                        paint.textScaleX = 1f
+                        paint.textSize = baseSize
+                    }
+                    line.align == ReceiptAlign.CENTER -> {
+                        val paint = when {
+                            line.large -> largePaint
+                            line.bold -> boldPaint
+                            else -> normalPaint
+                        }
+                        val width = paint.measureText(line.text)
+                        if (width > printableWidth) {
+                            paint.textScaleX = (printableWidth / width).coerceIn(0.65f, 1f)
+                        }
+                        paint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(line.text, centerX, y, paint)
+                        paint.textScaleX = 1f
+                    }
+                    else -> {
+                        val paint = when {
+                            line.large -> largePaint
+                            line.bold -> boldPaint
+                            else -> normalPaint
+                        }
+                        val width = paint.measureText(line.text)
+                        if (width > printableWidth) {
+                            paint.textScaleX = (printableWidth / width).coerceIn(0.65f, 1f)
+                        }
+                        paint.textAlign = Paint.Align.LEFT
+                        canvas.drawText(line.text, leftX, y, paint)
+                        paint.textScaleX = 1f
+                    }
                 }
-                if (line.align == ReceiptAlign.CENTER) {
-                    paint.textAlign = Paint.Align.CENTER
-                    canvas.drawText(line.text, centerX, y, paint)
-                } else {
-                    paint.textAlign = Paint.Align.LEFT
-                    canvas.drawText(line.text, startX, y, paint)
-                }
-                y += if (line.large) 12f else 9.5f
+                y += lineStepPts(line)
             }
         }
     }

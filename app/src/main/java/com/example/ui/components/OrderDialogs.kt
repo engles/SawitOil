@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -446,20 +446,71 @@ fun Receipt58mmPreviewDialog(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .horizontalScroll(rememberScrollState())
-                            .padding(14.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         lines.forEach { line ->
-                            Text(
-                                text = line.text,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = if (line.large) 13.sp else 11.5.sp,
-                                lineHeight = if (line.large) 17.sp else 15.sp,
-                                fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
-                                textAlign = if (line.align == ReceiptAlign.CENTER) TextAlign.Center else TextAlign.Start,
-                                color = Color(0xFF111827),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            when {
+                                line.isDoubleDivider -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        HorizontalDivider(thickness = 1.dp, color = Color(0xFF374151))
+                                        HorizontalDivider(thickness = 1.dp, color = Color(0xFF374151))
+                                    }
+                                }
+                                line.isDivider -> {
+                                    HorizontalDivider(
+                                        thickness = 1.dp,
+                                        color = Color(0xFF9CA3AF),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                    )
+                                }
+                                line.leftText != null && line.rightText != null -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = line.leftText,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = if (line.large) 12.5.sp else 11.sp,
+                                            lineHeight = if (line.large) 16.sp else 14.5.sp,
+                                            fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
+                                            color = Color(0xFF111827),
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            text = line.rightText,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = if (line.large) 12.5.sp else 11.sp,
+                                            lineHeight = if (line.large) 16.sp else 14.5.sp,
+                                            fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
+                                            textAlign = TextAlign.End,
+                                            color = Color(0xFF111827),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    Text(
+                                        text = line.text,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = if (line.large) 13.sp else 11.sp,
+                                        lineHeight = if (line.large) 17.sp else 14.5.sp,
+                                        fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
+                                        textAlign = if (line.align == ReceiptAlign.CENTER) TextAlign.Center else TextAlign.Start,
+                                        color = Color(0xFF111827),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                         }
                     }
                 }
