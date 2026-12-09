@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Schedule
@@ -77,7 +78,8 @@ private val orderFilters = listOf(
     "baru" to "Baru",
     "diproses" to "Diproses",
     "dikirim" to "Dikirim",
-    "selesai" to "Selesai"
+    "selesai" to "Selesai",
+    "dibatalkan" to "Dibatalkan"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +92,7 @@ fun IncomingOrdersScreen(
     val context = LocalContext.current
     var selectedOrder by remember { mutableStateOf<Order?>(null) }
     var receiptOrder by remember { mutableStateOf<Order?>(null) }
+    var orderToDelete by remember { mutableStateOf<Order?>(null) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -202,8 +205,10 @@ fun IncomingOrdersScreen(
                         items(state.orders, key = { it.id }) { order ->
                             OrderCard(
                                 order = order,
+                                canDelete = isAdminLoggedIn && order.status == "dibatalkan",
                                 onClick = { selectedOrder = order },
-                                onPrintClick = { receiptOrder = order }
+                                onPrintClick = { receiptOrder = order },
+                                onDeleteClick = { orderToDelete = order }
                             )
                         }
                     }
@@ -215,10 +220,15 @@ fun IncomingOrdersScreen(
     selectedOrder?.let { order ->
         OrderDetailBottomSheet(
             order = order,
+            canDelete = isAdminLoggedIn && order.status == "dibatalkan",
             onDismiss = { selectedOrder = null },
             onPrintReceipt = {
                 selectedOrder = null
                 receiptOrder = order
+            },
+            onDeleteOrder = {
+                selectedOrder = null
+                orderToDelete = order
             },
             onChangeStatus = { nextStatus ->
                 selectedOrder = null
@@ -236,6 +246,33 @@ fun IncomingOrdersScreen(
             },
             onShareText = {
                 Receipt58mmPrinter.shareOrderReceiptText(context, order)
+            }
+        )
+    }
+
+    orderToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { orderToDelete = null },
+            title = { Text("Hapus Order?") },
+            text = {
+                Text("Hapus order ${target.orderCode} (${target.customerName}) yang dibatalkan?")
+            },
+            dismissButton = {
+                TextButton(onClick = { orderToDelete = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusDanger),
+                    onClick = {
+                        orderToDelete = null
+                        viewModel.deleteOrder(target)
+                    },
+                    modifier = Modifier.testTag("confirm_delete_order")
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
             }
         )
     }
@@ -269,8 +306,10 @@ fun IncomingOrdersScreen(
 @Composable
 private fun OrderCard(
     order: Order,
+    canDelete: Boolean,
     onClick: () -> Unit,
-    onPrintClick: () -> Unit
+    onPrintClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(14.dp)
     Surface(
@@ -347,6 +386,26 @@ private fun OrderCard(
                     fontWeight = FontWeight.Bold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canDelete) {
+                        TextButton(
+                            onClick = onDeleteClick,
+                            modifier = Modifier.testTag("delete_order_${order.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Hapus Order",
+                                tint = StatusDanger,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.action_delete),
+                                color = StatusDanger,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                     TextButton(
                         onClick = onPrintClick,
                         modifier = Modifier.testTag("order_card_print_58mm_${order.id}")
@@ -378,8 +437,10 @@ private fun OrderCard(
 @Composable
 private fun OrderDetailBottomSheet(
     order: Order,
+    canDelete: Boolean,
     onDismiss: () -> Unit,
     onPrintReceipt: () -> Unit,
+    onDeleteOrder: () -> Unit,
     onChangeStatus: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -552,6 +613,22 @@ private fun OrderDetailBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Cetak Nota 58mm")
+                }
+                if (canDelete) {
+                    OutlinedButton(
+                        onClick = onDeleteOrder,
+                        border = BorderStroke(1.dp, StatusDanger),
+                        modifier = Modifier.testTag("order_action_delete")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = StatusDanger,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Hapus Order", color = StatusDanger)
+                    }
                 }
             }
         }

@@ -145,6 +145,18 @@ class SawitApiService(
         }
     }
 
+    suspend fun deleteOrder(orderId: Int) = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url("$baseUrl/api/orders/$orderId")
+            .delete()
+            .build()
+        client.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) {
+                throw IllegalStateException("Gagal menghapus order")
+            }
+        }
+    }
+
     suspend fun deleteAllOrders() = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url("$baseUrl/api/orders")

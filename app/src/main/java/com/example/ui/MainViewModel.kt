@@ -329,6 +329,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deleteOrder(order: Order) {
+        if (!_isAdminLoggedIn.value) {
+            _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus order")
+            return
+        }
+        if (order.status != "dibatalkan") {
+            _snackbarEvents.tryEmit("Hanya order berstatus dibatalkan yang dapat dihapus")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                api.deleteOrder(order.id)
+                _snackbarEvents.tryEmit("Order ${order.orderCode} dihapus")
+                loadOrders()
+                loadReports(silent = true)
+                loadSetoran(silent = true)
+            } catch (e: Exception) {
+                _snackbarEvents.tryEmit(e.message ?: "Gagal menghapus order")
+            }
+        }
+    }
+
     fun deleteAllOrders() {
         if (!_isAdminLoggedIn.value) {
             _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus semua order")
