@@ -1,4 +1,4 @@
-name: Release SawitNiaga Android APK on Tag
+name: Publish Release & Debug APK
 
 on:
   push:
@@ -11,13 +11,17 @@ on:
         description: 'URL server Python Flask / PythonAnywhere (opsional)'
         required: false
         default: 'https://fjinamgmail.pythonanywhere.com'
+      release_tag:
+        description: 'Tag release (opsional, misal v1.0.0) untuk publish GitHub Release saat dijalankan manual'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 jobs:
   release-android-apk:
-    name: Build & Publish Release APK on Tag
+    name: Build & Publish Release + Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -37,7 +41,9 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Accept Android SDK Licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || true
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || true
 
       - name: Ensure Debug Keystore Exists
         run: |
@@ -78,7 +84,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS_DIR=$(find "$SDK_DIR/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
           UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           ALIGNED_APK="app/build/outputs/apk/release/app-release-aligned.apk"
           RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
@@ -127,11 +134,12 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Publish Release APK on Tag
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish Release & Debug APK on Tag
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          name: Release ${{ github.ref_name }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag }}
+          name: Release ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag }}
           generate_release_notes: true
           files: |
             app/build/outputs/apk/release/app-release.apk
