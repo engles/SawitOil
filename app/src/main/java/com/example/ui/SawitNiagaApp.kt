@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreVert
@@ -162,10 +163,12 @@ fun SawitNiagaApp(
     val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
     val adminUsername by viewModel.adminUsername.collectAsStateWithLifecycle()
     val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
+    val printReportTitle by viewModel.printReportTitle.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
+    var showEditPrintTitleDialog by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showOptionMenu by remember { mutableStateOf(false) }
     var showOrderFormSheet by remember { mutableStateOf(false) }
@@ -308,6 +311,29 @@ fun SawitNiagaApp(
                                     )
                                     DropdownMenuItem(
                                         text = {
+                                            Column {
+                                                Text("Edit Judul Nota")
+                                                Text(
+                                                    text = printReportTitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Edit,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            showEditPrintTitleDialog = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_edit_print_title")
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
                                             Text(if (isDarkTheme) "Tema Gelap" else "Tema Terang")
                                         },
                                         leadingIcon = {
@@ -435,6 +461,17 @@ fun SawitNiagaApp(
         )
     }
 
+    if (showEditPrintTitleDialog) {
+        EditPrintTitleDialog(
+            currentTitle = printReportTitle,
+            onDismiss = { showEditPrintTitleDialog = false },
+            onSave = { newTitle ->
+                viewModel.updatePrintReportTitle(newTitle)
+                showEditPrintTitleDialog = false
+            }
+        )
+    }
+
     if (showLoginDialog) {
         if (isAdminLoggedIn) {
             AdminSessionDialog(
@@ -478,12 +515,13 @@ fun SawitNiagaApp(
     menuReceiptOrder?.let { order ->
         Receipt58mmPreviewDialog(
             order = order,
+            reportTitle = printReportTitle,
             onDismiss = { menuReceiptOrder = null },
             onPrint58mm = {
-                Receipt58mmPrinter.printOrderReceipt58mm(context, order)
+                Receipt58mmPrinter.printOrderReceipt58mm(context, order, printReportTitle)
             },
             onShareText = {
-                Receipt58mmPrinter.shareOrderReceiptText(context, order)
+                Receipt58mmPrinter.shareOrderReceiptText(context, order, printReportTitle)
             }
         )
     }
@@ -633,6 +671,53 @@ private fun ServerConfigDialog(
             Button(
                 onClick = { onSave(urlInput) },
                 modifier = Modifier.testTag("save_server_url_button")
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditPrintTitleDialog(
+    currentTitle: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var titleInput by remember(currentTitle) { mutableStateOf(currentTitle) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Judul Nota Cetak") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Judul ini akan ditampilkan di bagian atas nota 58mm dan hasil cetak PDF. Kosongkan untuk kembali ke default (${Receipt58mmPrinter.DEFAULT_REPORT_TITLE}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { titleInput = it },
+                    label = { Text("Judul Nota") },
+                    placeholder = { Text(Receipt58mmPrinter.DEFAULT_REPORT_TITLE) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("print_report_title_input")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(titleInput) },
+                modifier = Modifier.testTag("save_print_report_title_button")
             ) {
                 Text(stringResource(R.string.action_save))
             }

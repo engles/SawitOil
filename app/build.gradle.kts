@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.aistudio.sawitoil.mkrptz"
+        applicationId = "com.alfan.admin.sawit_niaga_mobile"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

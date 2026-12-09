@@ -397,11 +397,14 @@ fun OrderFormBottomSheet(
 @Composable
 fun Receipt58mmPreviewDialog(
     order: Order,
+    reportTitle: String = Receipt58mmPrinter.DEFAULT_REPORT_TITLE,
     onDismiss: () -> Unit,
     onPrint58mm: () -> Unit,
     onShareText: () -> Unit
 ) {
-    val lines = remember(order) { Receipt58mmPrinter.buildReceiptLines(order) }
+    val lines = remember(order, reportTitle) {
+        Receipt58mmPrinter.buildReceiptLines(order, reportTitle)
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(

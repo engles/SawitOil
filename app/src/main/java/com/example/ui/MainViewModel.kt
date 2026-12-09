@@ -117,6 +117,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isDarkTheme = MutableStateFlow(false)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
+    private val _printReportTitle = MutableStateFlow(ServerPreferences.DEFAULT_PRINT_TITLE)
+    val printReportTitle: StateFlow<String> = _printReportTitle.asStateFlow()
+
     private var lastSeenNotifId = 0
 
     companion object {
@@ -146,6 +149,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val savedDark = preferences.isDarkThemeFlow.first()
             _isDarkTheme.value = savedDark
+
+            val savedTitle = preferences.printReportTitleFlow.first()
+            _printReportTitle.value = savedTitle
 
             val savedUrl = preferences.baseUrlFlow.first()
             _baseUrl.value = savedUrl
@@ -178,6 +184,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isDarkTheme.value = next
         viewModelScope.launch {
             preferences.saveDarkTheme(next)
+        }
+    }
+
+    fun updatePrintReportTitle(rawTitle: String) {
+        val clean = rawTitle.trim().ifEmpty { ServerPreferences.DEFAULT_PRINT_TITLE }
+        _printReportTitle.value = clean
+        viewModelScope.launch {
+            preferences.savePrintReportTitle(clean)
+            _snackbarEvents.tryEmit("Judul nota cetak disimpan: $clean")
         }
     }
 

@@ -40,6 +40,7 @@ data class ReceiptLine(
 
 object Receipt58mmPrinter {
     // 58mm thermal paper width: 58 / 25.4 * 1000 = 2283 mils, 58 / 25.4 * 72 = 164 pts
+    const val DEFAULT_REPORT_TITLE = "SAWITNIAGA"
     private const val PAPER_WIDTH_MM_MILS = 2283
     private const val PAPER_WIDTH_PTS = 164
     private const val COLS_58MM = 32
@@ -47,13 +48,17 @@ object Receipt58mmPrinter {
     private const val TOP_MARGIN_PTS = 10f
     private const val BOTTOM_MARGIN_PTS = 14f
 
-    fun buildReceiptLines(order: Order): List<ReceiptLine> {
+    fun buildReceiptLines(
+        order: Order,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ): List<ReceiptLine> {
         val divider = "-".repeat(COLS_58MM)
         val doubleDivider = "- ".repeat(COLS_58MM / 2)
         val dateTime = Formatters.formatOrderDateTime(order.createdAt).ifBlank { "-" }
+        val resolvedTitle = reportTitle.trim().ifEmpty { DEFAULT_REPORT_TITLE }
 
         return buildList {
-            add(ReceiptLine("SAWITNIAGA", bold = true, large = true, align = ReceiptAlign.CENTER))
+            add(ReceiptLine(resolvedTitle, bold = true, large = true, align = ReceiptAlign.CENTER))
             add(ReceiptLine("Nota Order Minyak Goreng", align = ReceiptAlign.CENTER))
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
             add(
@@ -142,8 +147,11 @@ object Receipt58mmPrinter {
         }
     }
 
-    fun buildPlainTextReceipt(order: Order): String {
-        return buildReceiptLines(order).joinToString(separator = "\n") { line ->
+    fun buildPlainTextReceipt(
+        order: Order,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ): String {
+        return buildReceiptLines(order, reportTitle).joinToString(separator = "\n") { line ->
             if (line.align == ReceiptAlign.CENTER && line.text.length < COLS_58MM) {
                 val padLeft = (COLS_58MM - line.text.length) / 2
                 " ".repeat(padLeft) + line.text
@@ -153,10 +161,14 @@ object Receipt58mmPrinter {
         }
     }
 
-    fun printOrderReceipt58mm(context: Context, order: Order) {
+    fun printOrderReceipt58mm(
+        context: Context,
+        order: Order,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ) {
         val activity = context.findActivity() ?: context
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-        val lines = buildReceiptLines(order)
+        val lines = buildReceiptLines(order, reportTitle)
         val contentHeightPts = estimateHeightPts(lines)
         val heightMils = ((contentHeightPts / 72f) * 1000f).roundToInt().coerceAtLeast(2400)
 
@@ -176,8 +188,12 @@ object Receipt58mmPrinter {
         printManager.print(jobName, Receipt58mmPrintAdapter(lines, contentHeightPts), attributes)
     }
 
-    fun shareOrderReceiptText(context: Context, order: Order) {
-        val receiptText = buildPlainTextReceipt(order)
+    fun shareOrderReceiptText(
+        context: Context,
+        order: Order,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ) {
+        val receiptText = buildPlainTextReceipt(order, reportTitle)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Nota ${order.orderCode}")
