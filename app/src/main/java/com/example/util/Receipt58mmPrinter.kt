@@ -45,11 +45,12 @@ object Receipt58mmPrinter {
     private const val COLS_58MM = 32
     private const val HORIZONTAL_MARGIN_PTS = 10f
     private const val TOP_MARGIN_PTS = 10f
-    private const val BOTTOM_MARGIN_PTS = 14f
+    private const val BOTTOM_MARGIN_PTS = 12f
+    private const val CUSTOM_MEDIA_PREFIX = "SAWITNIAGA_58MM_"
 
     fun buildReceiptLines(order: Order): List<ReceiptLine> {
         val divider = "-".repeat(COLS_58MM)
-        val doubleDivider = "=".repeat(COLS_58MM)
+        val doubleDivider = "- ".repeat(COLS_58MM / 2)
         val dateTime = Formatters.formatOrderDateTime(order.createdAt).ifBlank { "-" }
 
         return buildList {
@@ -158,11 +159,11 @@ object Receipt58mmPrinter {
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
         val lines = buildReceiptLines(order)
         val contentHeightPts = estimateHeightPts(lines)
-        val heightMils = ((contentHeightPts / 72f) * 1000f).roundToInt().coerceAtLeast(2400)
+        val heightMils = ((contentHeightPts / 72f) * 1000f).roundToInt().coerceAtLeast(1000)
 
         val mediaSize58mm = PrintAttributes.MediaSize(
-            "SAWITNIAGA_58MM",
-            "Thermal 58mm",
+            "${CUSTOM_MEDIA_PREFIX}${heightMils}",
+            "Thermal 58mm (${heightMils / 100}mm)",
             PAPER_WIDTH_MM_MILS,
             heightMils
         )
@@ -216,14 +217,14 @@ object Receipt58mmPrinter {
     }
 
     private fun lineStepPts(line: ReceiptLine): Float = when {
-        line.isDoubleDivider -> 8f
-        line.isDivider -> 7f
+        line.isDoubleDivider -> 8.5f
+        line.isDivider -> 7.5f
         line.large -> 12.5f
         else -> 9.8f
     }
 
     private fun estimateHeightPts(lines: List<ReceiptLine>): Int {
-        var y = TOP_MARGIN_PTS
+        var y = TOP_MARGIN_PTS + 7.5f
         lines.forEach { line ->
             y += lineStepPts(line)
         }
@@ -243,6 +244,11 @@ object Receipt58mmPrinter {
 
         private var pageWidthPts = PAPER_WIDTH_PTS
         private var pageHeightPts = contentHeightPts
+        private var renderScale = 1f
+        private var sideMarginPts = HORIZONTAL_MARGIN_PTS
+        private var topMarginPts = TOP_MARGIN_PTS
+        private var bottomMarginPts = BOTTOM_MARGIN_PTS
+        private var pageSlices: List<IntRange> = listOf(lines.indices)
 
         override fun onLayout(
             oldAttributes: PrintAttributes?,
@@ -257,24 +263,68 @@ object Receipt58mmPrinter {
             }
 
             val media = newAttributes.mediaSize
-            pageWidthPts = if (media != null) {
-                ((media.widthMils / 1000f) * 72f).roundToInt().coerceAtLeast(PAPER_WIDTH_PTS)
+            val margins = newAttributes.minMargins
+            val minLeftPts = margins?.let { (it.leftMils / 1000f) * 72f } ?: 0f
+            val minRightPts = margins?.let { (it.rightMils / 1000f) * 72f } ?: 0f
+            val minTopPts = margins?.let { (it.topMils / 1000f) * 72f } ?: 0f
+            val minBottomPts = margins?.let { (it.bottomMils / 1000f) * 72f } ?: 0f
+
+            val isCustom58mm = media == null || media.id.startsWith(CUSTOM_MEDIA_PREFIX)
+
+            if (isCustom58mm) {
+                pageWidthPts = PAPER_WIDTH_PTS
+                renderScale = 1f
+                sideMarginPts = maxOf(HORIZONTAL_MARGIN_PTS, minLeftPts, minRightPts)
+                topMarginPts = maxOf(TOP_MARGIN_PTS, minTopPts)
+                bottomMarginPts = maxOf(BOTTOM_MARGIN_PTS, minBottomPts)
+                pageHeightPts = contentHeightPts
+                pageSlices = listOf(lines.indices)
             } else {
-                PAPER_WIDTH_PTS
+                pageWidthPts = ((media!!.widthMils / 1000f) * 72f).roundToInt().coerceAtLeast(120)
+                val requestedHeightPts = ((media.heightMils / 1000f) * 72f).roundToInt().coerceAtLeast(200)
+
+                val targetReceiptWidth = if (pageWidthPts <= 260) {
+                    pageWidthPts.toFloat()
+                } else {
+                    (pageWidthPts - 48f).coerceAtMost(320f)
+                }
+                renderScale = (targetReceiptWidth / PAPER_WIDTH_PTS.toFloat()).coerceIn(0.75f, 1.95f)
+                sideMarginPts = maxOf(HORIZONTAL_MARGIN_PTS * renderScale, minLeftPts, minRightPts)
+                topMarginPts = maxOf(TOP_MARGIN_PTS * renderScale, minTopPts)
+                bottomMarginPts = maxOf(BOTTOM_MARGIN_PTS * renderScale, minBottomPts)
+
+                pageHeightPts = requestedHeightPts
+                pageSlices = computePageSlices(pageHeightPts)
             }
-            val requestedHeightPts = if (media != null) {
-                ((media.heightMils / 1000f) * 72f).roundToInt()
-            } else {
-                contentHeightPts
-            }
-            pageHeightPts = maxOf(contentHeightPts, requestedHeightPts)
 
             val info = PrintDocumentInfo.Builder("nota_58mm.pdf")
                 .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                .setPageCount(1)
+                .setPageCount(pageSlices.size)
                 .build()
 
             callback.onLayoutFinished(info, true)
+        }
+
+        private fun computePageSlices(maxPageHeightPts: Int): List<IntRange> {
+            if (lines.isEmpty()) return listOf(IntRange.EMPTY)
+            val usableBottomY = maxPageHeightPts - bottomMarginPts
+            val slices = mutableListOf<IntRange>()
+            var startIdx = 0
+            var y = topMarginPts + (7.5f * renderScale)
+
+            for (i in lines.indices) {
+                val step = lineStepPts(lines[i]) * renderScale
+                if (i > startIdx && y + step > usableBottomY) {
+                    slices.add(startIdx until i)
+                    startIdx = i
+                    y = topMarginPts + (7.5f * renderScale)
+                }
+                y += step
+            }
+            if (startIdx < lines.size) {
+                slices.add(startIdx until lines.size)
+            }
+            return slices
         }
 
         override fun onWrite(
@@ -290,15 +340,31 @@ object Receipt58mmPrinter {
 
             val pdf = PdfDocument()
             try {
-                val pageInfo = PdfDocument.PageInfo.Builder(pageWidthPts, pageHeightPts, 1).create()
-                val page = pdf.startPage(pageInfo)
-                drawReceipt(page.canvas)
-                pdf.finishPage(page)
+                val writtenPages = mutableListOf<PageRange>()
+                pageSlices.forEachIndexed { pageIndex, lineRange ->
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback.onWriteCancelled()
+                        return
+                    }
+                    if (isPageInRanges(pageIndex, pages)) {
+                        val pageInfo = PdfDocument.PageInfo.Builder(
+                            pageWidthPts,
+                            pageHeightPts,
+                            pageIndex + 1
+                        ).create()
+                        val page = pdf.startPage(pageInfo)
+                        drawReceiptPage(page.canvas, lineRange)
+                        pdf.finishPage(page)
+                        writtenPages.add(PageRange(pageIndex, pageIndex))
+                    }
+                }
 
                 FileOutputStream(destination.fileDescriptor).use { out ->
                     pdf.writeTo(out)
                 }
-                callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                callback.onWriteFinished(
+                    if (writtenPages.isEmpty()) arrayOf(PageRange.ALL_PAGES) else writtenPages.toTypedArray()
+                )
             } catch (e: Exception) {
                 callback.onWriteFailed(e.message)
             } finally {
@@ -306,50 +372,74 @@ object Receipt58mmPrinter {
             }
         }
 
-        private fun drawReceipt(canvas: Canvas) {
+        private fun isPageInRanges(pageIndex: Int, ranges: Array<out PageRange>): Boolean {
+            if (ranges.isEmpty()) return true
+            return ranges.any { range ->
+                range == PageRange.ALL_PAGES || (pageIndex >= range.start && pageIndex <= range.end)
+            }
+        }
+
+        private fun drawReceiptPage(canvas: Canvas, lineRange: IntRange) {
             canvas.drawColor(Color.WHITE)
 
             val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 typeface = Typeface.MONOSPACE
-                textSize = 7.2f
+                textSize = 7.2f * renderScale
             }
             val boldPaint = Paint(normalPaint).apply {
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
             val largePaint = Paint(boldPaint).apply {
-                textSize = 8.6f
+                textSize = 8.6f * renderScale
             }
-            val dashedLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val dashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
-                strokeWidth = 0.6f
+                strokeWidth = 0.7f * renderScale
                 style = Paint.Style.STROKE
-                pathEffect = DashPathEffect(floatArrayOf(2.5f, 2f), 0f)
-            }
-            val solidLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                strokeWidth = 0.7f
-                style = Paint.Style.STROKE
+                pathEffect = DashPathEffect(floatArrayOf(3f * renderScale, 2f * renderScale), 0f)
             }
 
-            val receiptWidth = minOf(pageWidthPts, PAPER_WIDTH_PTS).toFloat()
-            val receiptOriginX = ((pageWidthPts - receiptWidth) / 2f).coerceAtLeast(0f)
-            val leftX = receiptOriginX + HORIZONTAL_MARGIN_PTS
-            val rightX = receiptOriginX + receiptWidth - HORIZONTAL_MARGIN_PTS
+            val receiptBlockWidth = if (pageWidthPts <= 260) {
+                pageWidthPts.toFloat()
+            } else {
+                minOf(pageWidthPts.toFloat(), PAPER_WIDTH_PTS * renderScale)
+            }
+            val receiptOriginX = ((pageWidthPts - receiptBlockWidth) / 2f).coerceAtLeast(0f)
+            val effectiveSideMargin = if (pageWidthPts <= 260) {
+                sideMarginPts
+            } else {
+                maxOf(HORIZONTAL_MARGIN_PTS * renderScale, sideMarginPts)
+            }
+            val leftX = receiptOriginX + effectiveSideMargin
+            val rightX = receiptOriginX + receiptBlockWidth - effectiveSideMargin
             val centerX = (leftX + rightX) / 2f
             val printableWidth = (rightX - leftX).coerceAtLeast(40f)
 
-            var y = TOP_MARGIN_PTS + 7.5f
-            lines.forEach { line ->
+            var y = topMarginPts + (7.5f * renderScale)
+            for (idx in lineRange) {
+                val line = lines[idx]
                 when {
                     line.isDoubleDivider -> {
-                        val lineY = y - 2.5f
-                        canvas.drawLine(leftX, lineY - 1.2f, rightX, lineY - 1.2f, solidLinePaint)
-                        canvas.drawLine(leftX, lineY + 1.0f, rightX, lineY + 1.0f, solidLinePaint)
+                        val lineY = y - (2.6f * renderScale)
+                        canvas.drawLine(
+                            leftX,
+                            lineY - (1.3f * renderScale),
+                            rightX,
+                            lineY - (1.3f * renderScale),
+                            dashedPaint
+                        )
+                        canvas.drawLine(
+                            leftX,
+                            lineY + (1.3f * renderScale),
+                            rightX,
+                            lineY + (1.3f * renderScale),
+                            dashedPaint
+                        )
                     }
                     line.isDivider -> {
-                        val lineY = y - 2.2f
-                        canvas.drawLine(leftX, lineY, rightX, lineY, dashedLinePaint)
+                        val lineY = y - (2.2f * renderScale)
+                        canvas.drawLine(leftX, lineY, rightX, lineY, dashedPaint)
                     }
                     line.leftText != null && line.rightText != null -> {
                         val paint = when {
@@ -357,18 +447,16 @@ object Receipt58mmPrinter {
                             line.bold -> boldPaint
                             else -> normalPaint
                         }
-                        val baseSize = paint.textSize
-                        val minGap = 6f
+                        val minGap = 6f * renderScale
                         val combinedWidth = paint.measureText(line.leftText) + minGap + paint.measureText(line.rightText)
                         if (combinedWidth > printableWidth) {
-                            paint.textScaleX = (printableWidth / combinedWidth).coerceIn(0.65f, 1f)
+                            paint.textScaleX = (printableWidth / combinedWidth).coerceIn(0.62f, 1f)
                         }
                         paint.textAlign = Paint.Align.LEFT
                         canvas.drawText(line.leftText, leftX, y, paint)
                         paint.textAlign = Paint.Align.RIGHT
                         canvas.drawText(line.rightText, rightX, y, paint)
                         paint.textScaleX = 1f
-                        paint.textSize = baseSize
                     }
                     line.align == ReceiptAlign.CENTER -> {
                         val paint = when {
@@ -378,7 +466,7 @@ object Receipt58mmPrinter {
                         }
                         val width = paint.measureText(line.text)
                         if (width > printableWidth) {
-                            paint.textScaleX = (printableWidth / width).coerceIn(0.65f, 1f)
+                            paint.textScaleX = (printableWidth / width).coerceIn(0.62f, 1f)
                         }
                         paint.textAlign = Paint.Align.CENTER
                         canvas.drawText(line.text, centerX, y, paint)
@@ -392,14 +480,14 @@ object Receipt58mmPrinter {
                         }
                         val width = paint.measureText(line.text)
                         if (width > printableWidth) {
-                            paint.textScaleX = (printableWidth / width).coerceIn(0.65f, 1f)
+                            paint.textScaleX = (printableWidth / width).coerceIn(0.62f, 1f)
                         }
                         paint.textAlign = Paint.Align.LEFT
                         canvas.drawText(line.text, leftX, y, paint)
                         paint.textScaleX = 1f
                     }
                 }
-                y += lineStepPts(line)
+                y += lineStepPts(line) * renderScale
             }
         }
     }
