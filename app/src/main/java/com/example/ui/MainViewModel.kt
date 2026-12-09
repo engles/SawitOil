@@ -334,10 +334,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _snackbarEvents.tryEmit("Login admin diperlukan untuk menghapus order")
             return
         }
-        if (order.status != "dibatalkan") {
-            _snackbarEvents.tryEmit("Hanya order berstatus dibatalkan yang dapat dihapus")
-            return
-        }
         viewModelScope.launch {
             try {
                 api.deleteOrder(order.id)

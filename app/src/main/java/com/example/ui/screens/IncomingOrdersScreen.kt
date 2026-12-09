@@ -205,7 +205,7 @@ fun IncomingOrdersScreen(
                         items(state.orders, key = { it.id }) { order ->
                             OrderCard(
                                 order = order,
-                                canDelete = isAdminLoggedIn && order.status == "dibatalkan",
+                                canDelete = isAdminLoggedIn,
                                 onClick = { selectedOrder = order },
                                 onPrintClick = { receiptOrder = order },
                                 onDeleteClick = { orderToDelete = order }
@@ -220,7 +220,7 @@ fun IncomingOrdersScreen(
     selectedOrder?.let { order ->
         OrderDetailBottomSheet(
             order = order,
-            canDelete = isAdminLoggedIn && order.status == "dibatalkan",
+            canDelete = isAdminLoggedIn,
             onDismiss = { selectedOrder = null },
             onPrintReceipt = {
                 selectedOrder = null
@@ -255,7 +255,7 @@ fun IncomingOrdersScreen(
             onDismissRequest = { orderToDelete = null },
             title = { Text("Hapus Order?") },
             text = {
-                Text("Hapus order ${target.orderCode} (${target.customerName}) yang dibatalkan?")
+                Text("Hapus order ${target.orderCode} (${target.customerName}) secara permanen?")
             },
             dismissButton = {
                 TextButton(onClick = { orderToDelete = null }) {
