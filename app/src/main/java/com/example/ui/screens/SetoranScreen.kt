@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Print
@@ -44,6 +46,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
@@ -74,6 +77,7 @@ import com.example.R
 import com.example.data.model.Order
 import com.example.data.model.Setoran
 import com.example.ui.MainViewModel
+import com.example.ui.components.DateRangeFilterDialog
 import com.example.ui.components.ReceiptLinesPreviewDialog
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.DarkBannerSurface
@@ -87,6 +91,13 @@ private val setoranMethods = listOf(
     "Transfer BCA" to "Transfer BCA",
     "Transfer BRI" to "Transfer BRI",
     "QRIS" to "QRIS"
+)
+
+private val setoranPeriods = listOf(
+    "hari_ini" to "Hari Ini",
+    "minggu_ini" to "7 Hari",
+    "bulan_ini" to "Bulan Ini",
+    "semua" to "Semua"
 )
 
 private enum class SetoranViewFilter(val key: String, val label: String) {
@@ -121,6 +132,18 @@ fun SetoranScreen(
     var setoranToDelete by remember { mutableStateOf<Setoran?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var printTarget by remember { mutableStateOf<SetoranPrintTarget?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val isCustomDate = state.startDateIso != null && state.endDateIso != null
+    val customDateLabel = remember(state.startDateIso, state.endDateIso) {
+        val start = state.startDateIso
+        val end = state.endDateIso
+        when {
+            start == null || end == null -> "Pilih Tanggal"
+            start == end -> Formatters.formatIsoDateIndonesian(start)
+            else -> "${Formatters.formatIsoDateIndonesian(start)} - ${Formatters.formatIsoDateIndonesian(end)}"
+        }
+    }
 
     val orderMatchedSetorans = remember(state.completedOrders, state.list) {
         state.completedOrders.associate { order ->
@@ -164,6 +187,88 @@ fun SetoranScreen(
                     contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 90.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(setoranPeriods, key = { it.first }) { (key, label) ->
+                                FilterChip(
+                                    selected = !isCustomDate && state.period == key,
+                                    onClick = { viewModel.selectSetoranPeriod(key) },
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("setoran_period_$key")
+                                )
+                            }
+                            item(key = "custom_date") {
+                                FilterChip(
+                                    selected = isCustomDate,
+                                    onClick = { showDatePicker = true },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DateRange,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    label = { Text(if (isCustomDate) customDateLabel else "Pilih Tanggal") },
+                                    modifier = Modifier.testTag("setoran_filter_date_button")
+                                )
+                            }
+                        }
+                    }
+
+                    if (isCustomDate) {
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondaryContainer)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DateRange,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Tanggal: $customDateLabel (WIB)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { showDatePicker = true },
+                                        modifier = Modifier.testTag("setoran_change_date_filter_button")
+                                    ) {
+                                        Text("Ubah")
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.selectSetoranPeriod("semua") },
+                                        modifier = Modifier.testTag("setoran_clear_date_filter_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Reset filter tanggal",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -466,6 +571,18 @@ fun SetoranScreen(
             },
             onShareText = {
                 Receipt58mmPrinter.shareLinesText(context, lines, shareSubject)
+            }
+        )
+    }
+
+    if (showDatePicker) {
+        DateRangeFilterDialog(
+            title = "Filter Tanggal Setoran",
+            confirmTag = "confirm_setoran_date_button",
+            onDismiss = { showDatePicker = false },
+            onConfirm = { startIso, endIso ->
+                showDatePicker = false
+                viewModel.selectSetoranDateRange(startIso, endIso)
             }
         )
     }

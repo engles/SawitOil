@@ -22,8 +22,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +32,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +50,7 @@ import com.example.R
 import com.example.data.model.OrderReport
 import com.example.ui.MainViewModel
 import com.example.ui.ShippedVariantSummary
+import com.example.ui.components.DateRangeFilterDialog
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSelesai
@@ -225,73 +223,14 @@ fun OrderReportScreen(
     }
 
     if (showDatePicker) {
-        ReportDateRangePickerDialog(
+        DateRangeFilterDialog(
+            title = "Filter Tanggal Laporan",
+            confirmTag = "confirm_report_date_button",
             onDismiss = { showDatePicker = false },
             onConfirm = { startIso, endIso ->
                 showDatePicker = false
                 viewModel.selectReportDateRange(startIso, endIso)
             }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ReportDateRangePickerDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (startIso: String, endIso: String) -> Unit
-) {
-    val dateRangePickerState = rememberDateRangePickerState()
-
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                enabled = dateRangePickerState.selectedStartDateMillis != null,
-                onClick = {
-                    val startMillis = dateRangePickerState.selectedStartDateMillis ?: return@TextButton
-                    val endMillis = dateRangePickerState.selectedEndDateMillis ?: startMillis
-                    val startIso = Formatters.millisToIsoDateUtc(startMillis)
-                    val endIso = Formatters.millisToIsoDateUtc(endMillis)
-                    onConfirm(startIso, endIso)
-                },
-                modifier = Modifier.testTag("confirm_report_date_button")
-            ) {
-                Text("Terapkan")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        }
-    ) {
-        DateRangePicker(
-            state = dateRangePickerState,
-            title = {
-                Text(
-                    text = "Filter Tanggal Laporan",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
-                )
-            },
-            headline = {
-                val startMillis = dateRangePickerState.selectedStartDateMillis
-                val endMillis = dateRangePickerState.selectedEndDateMillis
-                val text = when {
-                    startMillis == null -> "Pilih 1 tanggal atau rentang tanggal"
-                    endMillis == null -> Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(startMillis))
-                    else -> "${Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(startMillis))} - ${Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(endMillis))}"
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
-                )
-            },
-            showModeToggle = true,
-            modifier = Modifier.height(460.dp)
         )
     }
 }

@@ -64,6 +64,9 @@ data class ReportsUiState(
 )
 
 data class SetoranUiState(
+    val period: String = "semua",
+    val startDateIso: String? = null,
+    val endDateIso: String? = null,
     val list: List<Setoran> = emptyList(),
     val completedOrders: List<Order> = emptyList(),
     val belumDisetor: Int = 0,
@@ -130,6 +133,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastSeenNotifId = 0
     private var locallyReadNotifIds: Set<Int> = emptySet()
+    private var cachedSetoranList: List<Setoran> = emptyList()
+    private var cachedCompletedOrders: List<Order> = emptyList()
+    private var cachedSetoranAllReport: OrderReport? = null
+    private var hasLoadedSetoranOnce = false
 
     companion object {
         private const val DEFAULT_ADMIN_USER = "admin"
@@ -651,6 +658,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- SETORAN ---
+    fun selectSetoranPeriod(period: String) {
+        _setoranState.update {
+            it.copy(period = period, startDateIso = null, endDateIso = null)
+        }
+        if (hasLoadedSetoranOnce) {
+            applySetoranFilterToState()
+            loadSetoran(silent = true)
+        } else {
+            loadSetoran()
+        }
+    }
+
+    fun selectSetoranDateRange(startIso: String, endIso: String) {
+        val (start, end) = if (startIso <= endIso) startIso to endIso else endIso to startIso
+        _setoranState.update {
+            it.copy(period = "custom", startDateIso = start, endDateIso = end)
+        }
+        if (hasLoadedSetoranOnce) {
+            applySetoranFilterToState()
+            loadSetoran(silent = true)
+        } else {
+            loadSetoran()
+        }
+    }
+
     fun loadSetoran(silent: Boolean = false, isPullRefresh: Boolean = false) {
         viewModelScope.launch {
             if (!silent) {
@@ -673,19 +705,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ordersDeferred.await()
                     )
                 }
-                _setoranState.update {
-                    it.copy(
-                        list = list,
-                        completedOrders = completedOrders,
-                        belumDisetor = report.belumDisetor,
-                        completedBuyAmount = report.completedBuyAmount,
-                        totalSetoranVerified = report.totalSetoranVerified,
-                        totalSetoranPending = report.totalSetoranPending,
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = null
-                    )
-                }
+                cachedSetoranList = list
+                cachedCompletedOrders = completedOrders
+                cachedSetoranAllReport = report
+                hasLoadedSetoranOnce = true
+                applySetoranFilterToState()
             } catch (e: Exception) {
                 _setoranState.update {
                     it.copy(
@@ -702,6 +726,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _snackbarEvents.tryEmit("Error: ${e.message}")
                 }
             }
+        }
+    }
+
+    private fun applySetoranFilterToState() {
+        val current = _setoranState.value
+        val period = current.period
+        val startIso = current.startDateIso
+        val endIso = current.endDateIso
+        val isUnfiltered = period == "semua" && startIso == null && endIso == null
+
+        val filteredSetoran = if (isUnfiltered) {
+            cachedSetoranList
+        } else {
+            cachedSetoranList.filter { s ->
+                matchesPeriodDate(setoranDateIso(s), period, startIso, endIso)
+            }
+        }
+        val filteredCompletedOrders = if (isUnfiltered) {
+            cachedCompletedOrders
+        } else {
+            cachedCompletedOrders.filter { order ->
+                matchesPeriodDate(Formatters.orderDateIsoUtc7(order.createdAt), period, startIso, endIso)
+            }
+        }
+
+        val allReport = cachedSetoranAllReport
+        val completedBuyAmount: Int
+        val totalSetoranVerified: Int
+        val totalSetoranPending: Int
+        val belumDisetor: Int
+
+        if (isUnfiltered && allReport != null) {
+            completedBuyAmount = allReport.completedBuyAmount
+            totalSetoranVerified = allReport.totalSetoranVerified
+            totalSetoranPending = allReport.totalSetoranPending
+            belumDisetor = allReport.belumDisetor
+        } else {
+            completedBuyAmount = filteredCompletedOrders.sumOf { it.totalBuyAmount }
+            totalSetoranVerified = filteredSetoran
+                .filter { it.status == "terverifikasi" }
+                .sumOf { it.amount }
+            totalSetoranPending = filteredSetoran
+                .filter { it.status != "terverifikasi" }
+                .sumOf { it.amount }
+            belumDisetor = maxOf(0, completedBuyAmount - totalSetoranVerified)
+        }
+
+        _setoranState.update {
+            it.copy(
+                list = filteredSetoran,
+                completedOrders = filteredCompletedOrders,
+                belumDisetor = belumDisetor,
+                completedBuyAmount = completedBuyAmount,
+                totalSetoranVerified = totalSetoranVerified,
+                totalSetoranPending = totalSetoranPending,
+                isLoading = false,
+                isRefreshing = false,
+                error = null
+            )
+        }
+    }
+
+    private fun setoranDateIso(setoran: Setoran): String? {
+        return setoran.depositDate.trim().take(10).takeIf {
+            Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
+        } ?: Formatters.orderDateIsoUtc7(setoran.createdAt)
+    }
+
+    private fun matchesPeriodDate(
+        dateIso: String?,
+        period: String,
+        startIso: String?,
+        endIso: String?
+    ): Boolean {
+        val todayIso = Formatters.todayIsoDate()
+        val weekStartIso = Formatters.isoDateDaysAgoUtc7(6)
+        val monthPrefix = todayIso.take(7)
+        return when {
+            startIso != null && endIso != null -> dateIso != null && dateIso in startIso..endIso
+            period == "hari_ini" -> dateIso == todayIso
+            period == "minggu_ini" -> dateIso != null && dateIso in weekStartIso..todayIso
+            period == "bulan_ini" -> dateIso != null && dateIso.startsWith(monthPrefix)
+            else -> true
         }
     }
 

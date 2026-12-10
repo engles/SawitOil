@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -40,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,12 +56,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.data.model.Order
 import com.example.data.model.OrderItem
 import com.example.data.model.Product
@@ -469,7 +475,7 @@ fun ReceiptLinesPreviewDialog(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         lines.forEach { line ->
@@ -501,21 +507,26 @@ fun ReceiptLinesPreviewDialog(
                                         Text(
                                             text = line.leftText,
                                             fontFamily = RobotoMonoFontFamily,
-                                            fontSize = if (line.large) 12.5.sp else 11.sp,
-                                            lineHeight = if (line.large) 16.sp else 14.5.sp,
+                                            fontSize = if (line.large) 11.5.sp else 10.5.sp,
+                                            lineHeight = if (line.large) 15.sp else 14.sp,
                                             fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
                                             color = Color(0xFF111827),
-                                            modifier = Modifier.padding(end = 8.dp)
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp)
                                         )
                                         Text(
                                             text = line.rightText,
                                             fontFamily = RobotoMonoFontFamily,
-                                            fontSize = if (line.large) 12.5.sp else 11.sp,
-                                            lineHeight = if (line.large) 16.sp else 14.5.sp,
+                                            fontSize = if (line.large) 11.5.sp else 10.5.sp,
+                                            lineHeight = if (line.large) 15.sp else 14.sp,
                                             fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
                                             textAlign = TextAlign.End,
                                             color = Color(0xFF111827),
-                                            modifier = Modifier.weight(1f)
+                                            softWrap = false,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -523,8 +534,8 @@ fun ReceiptLinesPreviewDialog(
                                     Text(
                                         text = line.text,
                                         fontFamily = RobotoMonoFontFamily,
-                                        fontSize = if (line.large) 13.sp else 11.sp,
-                                        lineHeight = if (line.large) 17.sp else 14.5.sp,
+                                        fontSize = if (line.large) 12.sp else 10.5.sp,
+                                        lineHeight = if (line.large) 15.5.sp else 14.sp,
                                         fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
                                         textAlign = if (line.align == ReceiptAlign.CENTER) TextAlign.Center else TextAlign.Start,
                                         color = Color(0xFF111827),
@@ -613,5 +624,68 @@ private fun DashedReceiptDivider(
                 pathEffect = dashEffect
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateRangeFilterDialog(
+    title: String,
+    confirmTag: String = "confirm_filter_date_button",
+    onDismiss: () -> Unit,
+    onConfirm: (startIso: String, endIso: String) -> Unit
+) {
+    val dateRangePickerState = rememberDateRangePickerState()
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = dateRangePickerState.selectedStartDateMillis != null,
+                onClick = {
+                    val startMillis = dateRangePickerState.selectedStartDateMillis ?: return@TextButton
+                    val endMillis = dateRangePickerState.selectedEndDateMillis ?: startMillis
+                    val startIso = Formatters.millisToIsoDateUtc(startMillis)
+                    val endIso = Formatters.millisToIsoDateUtc(endMillis)
+                    onConfirm(startIso, endIso)
+                },
+                modifier = Modifier.testTag(confirmTag)
+            ) {
+                Text("Terapkan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    ) {
+        DateRangePicker(
+            state = dateRangePickerState,
+            title = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+            },
+            headline = {
+                val startMillis = dateRangePickerState.selectedStartDateMillis
+                val endMillis = dateRangePickerState.selectedEndDateMillis
+                val text = when {
+                    startMillis == null -> "Pilih 1 tanggal atau rentang tanggal"
+                    endMillis == null -> Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(startMillis))
+                    else -> "${Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(startMillis))} - ${Formatters.formatIsoDateIndonesian(Formatters.millisToIsoDateUtc(endMillis))}"
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+                )
+            },
+            showModeToggle = true,
+            modifier = Modifier.height(460.dp)
+        )
     }
 }

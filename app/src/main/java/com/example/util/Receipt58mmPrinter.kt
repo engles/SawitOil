@@ -48,9 +48,9 @@ object Receipt58mmPrinter {
     private const val PAPER_WIDTH_MM_MILS = 2283
     private const val PAPER_WIDTH_PTS = 164
     private const val COLS_58MM = 32
-    private const val HORIZONTAL_MARGIN_PTS = 10f
-    private const val TOP_MARGIN_PTS = 10f
-    private const val BOTTOM_MARGIN_PTS = 14f
+    private const val HORIZONTAL_MARGIN_PTS = 12f
+    private const val TOP_MARGIN_PTS = 12f
+    private const val BOTTOM_MARGIN_PTS = 16f
 
     fun buildReceiptLines(
         order: Order,
@@ -324,16 +324,40 @@ object Receipt58mmPrinter {
         val doubleDivider = "- ".repeat(COLS_58MM / 2)
         val resolvedTitle = reportTitle.trim().ifEmpty { DEFAULT_REPORT_TITLE }
         val totalSudahDisetor = state.totalSetoranVerified + state.totalSetoranPending
+        val periodeLabel = when {
+            state.startDateIso != null && state.endDateIso != null -> {
+                if (state.startDateIso == state.endDateIso) {
+                    Formatters.formatIsoDateIndonesian(state.startDateIso)
+                } else {
+                    "${Formatters.formatIsoDateIndonesian(state.startDateIso)} - ${Formatters.formatIsoDateIndonesian(state.endDateIso)}"
+                }
+            }
+            state.period == "hari_ini" -> "Hari Ini"
+            state.period == "minggu_ini" -> "7 Hari"
+            state.period == "bulan_ini" -> "Bulan Ini"
+            else -> "Semua"
+        }
 
         return buildList {
             add(ReceiptLine(resolvedTitle, bold = true, large = true, align = ReceiptAlign.CENTER))
             add(ReceiptLine("Rekap Setoran Order", align = ReceiptAlign.CENTER))
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            if ("Periode".length + 1 + periodeLabel.length <= COLS_58MM) {
+                add(
+                    ReceiptLine(
+                        text = twoColumn("Periode", periodeLabel),
+                        leftText = "Periode",
+                        rightText = periodeLabel
+                    )
+                )
+            } else {
+                wrapText("Periode: $periodeLabel").forEach { add(ReceiptLine(it)) }
+            }
             add(
                 ReceiptLine(
-                    text = twoColumn("Tanggal", Formatters.todayIsoDate()),
+                    text = twoColumn("Tanggal", Formatters.formatIsoDateIndonesian(Formatters.todayIsoDate())),
                     leftText = "Tanggal",
-                    rightText = Formatters.todayIsoDate()
+                    rightText = Formatters.formatIsoDateIndonesian(Formatters.todayIsoDate())
                 )
             )
             val orderCountText = "${state.completedOrders.size} Order"
@@ -398,9 +422,11 @@ object Receipt58mmPrinter {
             } else {
                 state.list.forEachIndexed { index, setoran ->
                     val amountText = Formatters.formatRupiah(setoran.amount)
-                    val dateLabel = setoran.depositDate.ifBlank {
-                        Formatters.formatOrderDateTime(setoran.createdAt).ifBlank { "-" }
-                    }
+                    val dateIso = setoran.depositDate.trim().take(10).takeIf {
+                        Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
+                    } ?: Formatters.orderDateIsoUtc7(setoran.createdAt)
+                    val dateLabel = dateIso?.let { Formatters.formatIsoDateIndonesian(it) }
+                        ?: setoran.depositDate.ifBlank { "-" }
                     val depositorLabel = setoran.depositorName.ifBlank { "-" }
                     add(
                         ReceiptLine(
@@ -418,7 +444,7 @@ object Receipt58mmPrinter {
                 }
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
-            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Dicetak: ${Formatters.formatIsoDateIndonesian(Formatters.todayIsoDate())}", align = ReceiptAlign.CENTER))
         }
     }
 
@@ -531,10 +557,10 @@ object Receipt58mmPrinter {
     }
 
     private fun lineStepPts(line: ReceiptLine): Float = when {
-        line.isDoubleDivider -> 8.5f
-        line.isDivider -> 7.5f
-        line.large -> 12.5f
-        else -> 9.8f
+        line.isDoubleDivider -> 8.0f
+        line.isDivider -> 7.0f
+        line.large -> 11.5f
+        else -> 9.3f
     }
 
     private fun estimateHeightPts(lines: List<ReceiptLine>): Int {
@@ -628,13 +654,13 @@ object Receipt58mmPrinter {
             val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 typeface = monoTypeface
-                textSize = 7.2f
+                textSize = 6.7f
             }
             val boldPaint = Paint(normalPaint).apply {
                 typeface = Typeface.create(monoTypeface, Typeface.BOLD)
             }
             val largePaint = Paint(boldPaint).apply {
-                textSize = 8.6f
+                textSize = 7.8f
             }
             val dashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
@@ -650,7 +676,7 @@ object Receipt58mmPrinter {
             val centerX = (leftX + rightX) / 2f
             val printableWidth = (rightX - leftX).coerceAtLeast(40f)
 
-            var y = TOP_MARGIN_PTS + 7.5f
+            var y = TOP_MARGIN_PTS + 7.0f
             lines.forEach { line ->
                 when {
                     line.isDoubleDivider -> {
