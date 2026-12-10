@@ -39,6 +39,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -106,9 +107,9 @@ fun SetoranScreen(
     var setoranToDelete by remember { mutableStateOf<Setoran?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
 
-    val orderMatchedSetoran = remember(state.completedOrders, state.list) {
+    val orderMatchedSetorans = remember(state.completedOrders, state.list) {
         state.completedOrders.associate { order ->
-            val matched = state.list.firstOrNull { s ->
+            val matched = state.list.filter { s ->
                 order.orderCode.isNotBlank() && (
                     s.referenceNo.contains(order.orderCode, ignoreCase = true) ||
                         s.notes.contains(order.orderCode, ignoreCase = true)
@@ -250,12 +251,15 @@ fun SetoranScreen(
                             }
                         } else {
                             items(state.completedOrders, key = { "order_${it.id}" }) { order ->
+                                val matchedList = orderMatchedSetorans[order.id].orEmpty()
+                                val sudahDisetor = matchedList.sumOf { it.amount }
+                                val sisaBelumSetor = (order.totalBuyAmount - sudahDisetor).coerceAtLeast(0)
                                 OrderSetoranCard(
                                     order = order,
-                                    matchedSetoran = orderMatchedSetoran[order.id],
+                                    matchedSetorans = matchedList,
                                     onRecordSetoran = {
                                         draftToCreate = SetoranDraft(
-                                            amount = order.totalBuyAmount,
+                                            amount = if (sisaBelumSetor > 0) sisaBelumSetor else order.totalBuyAmount,
                                             referenceNo = order.orderCode,
                                             notes = "Setoran ${order.orderCode} - ${order.customerName}"
                                         )
@@ -394,22 +398,28 @@ fun SetoranScreen(
 @Composable
 private fun OrderSetoranCard(
     order: Order,
-    matchedSetoran: Setoran?,
+    matchedSetorans: List<Setoran>,
     onRecordSetoran: () -> Unit
 ) {
     val profit = order.totalAmount - order.totalBuyAmount
+    val sudahDisetor = matchedSetorans.sumOf { it.amount }
+    val pendingAmount = matchedSetorans.filter { it.status != "terverifikasi" }.sumOf { it.amount }
+    val sisaBelumSetor = (order.totalBuyAmount - sudahDisetor).coerceAtLeast(0)
+    val allVerified = matchedSetorans.isNotEmpty() && matchedSetorans.all { it.status == "terverifikasi" }
+
     val formattedDateTime = remember(order.createdAt) {
         Formatters.formatOrderDateTime(order.createdAt)
     }
     val statusText = when {
-        matchedSetoran?.status == "terverifikasi" -> "TERVERIFIKASI"
-        matchedSetoran != null -> "SUDAH DICATAT"
-        else -> "BELUM DICATAT"
+        matchedSetorans.isEmpty() -> "BELUM DISETOR"
+        sisaBelumSetor == 0 && allVerified -> "TERVERIFIKASI (LUNAS)"
+        sisaBelumSetor == 0 -> "MENUNGGU VERIFIKASI"
+        else -> "SEBAGIAN DISETOR"
     }
     val statusColor = when {
-        matchedSetoran?.status == "terverifikasi" -> StatusSelesai
-        matchedSetoran != null -> AmberPrimary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        matchedSetorans.isEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
+        sisaBelumSetor == 0 && allVerified -> StatusSelesai
+        else -> AmberPrimary
     }
 
     Surface(
@@ -475,62 +485,114 @@ private fun OrderSetoranCard(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Wajib Setor (Harga Beli)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = Formatters.formatRupiah(order.totalBuyAmount),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Wajib Setor (Harga Beli)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = Formatters.formatRupiah(order.totalBuyAmount),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Jual: ${Formatters.formatRupiah(order.totalAmount)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Laba: ${Formatters.formatRupiah(profit)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (profit >= 0) StatusSelesai else StatusDanger
+                            )
+                        }
                     }
-                    Column(horizontalAlignment = Alignment.End) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Sudah Disetor",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = Formatters.formatRupiah(sudahDisetor),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (sudahDisetor > 0) StatusSelesai else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("order_setoran_paid_${order.id}")
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Sisa Belum Setor",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = Formatters.formatRupiah(sisaBelumSetor),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (sisaBelumSetor > 0) StatusDanger else StatusSelesai,
+                                modifier = Modifier.testTag("order_setoran_remaining_${order.id}")
+                            )
+                        }
+                    }
+                    if (pendingAmount > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Jual: ${Formatters.formatRupiah(order.totalAmount)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Laba: ${Formatters.formatRupiah(profit)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (profit >= 0) StatusSelesai else StatusDanger
+                            text = "Menunggu verifikasi: ${Formatters.formatRupiah(pendingAmount)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberPrimary
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (matchedSetoran != null) {
-                    Text(
-                        text = "Ref: ${matchedSetoran.depositCode}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-                if (matchedSetoran == null) {
-                    OutlinedButton(
-                        onClick = onRecordSetoran,
-                        modifier = Modifier.testTag("record_order_setoran_${order.id}")
-                    ) {
-                        Text("Catat Setoran")
+            if (matchedSetorans.isNotEmpty() || sisaBelumSetor > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (matchedSetorans.isNotEmpty()) {
+                        Text(
+                            text = "Ref: ${matchedSetorans.joinToString(", ") { it.depositCode }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    if (sisaBelumSetor > 0) {
+                        OutlinedButton(
+                            onClick = onRecordSetoran,
+                            modifier = Modifier.testTag("record_order_setoran_${order.id}")
+                        ) {
+                            Text(if (sudahDisetor > 0) "Catat Sisa" else "Catat Setoran")
+                        }
                     }
                 }
             }
