@@ -43,12 +43,12 @@ data class ReceiptLine(
 )
 
 object Receipt58mmPrinter {
-    // 58mm thermal paper width: 58 / 25.4 * 1000 = 2283 mils, 58 / 25.4 * 72 = 164 pts
+    // 58mm thermal paper width: 58mm ≈ 164pt (48mm / 136pt printable area + 5mm / 14pt margin per side)
     const val DEFAULT_REPORT_TITLE = "SAWITNIAGA"
-    private const val PAPER_WIDTH_MM_MILS = 2283
+    private const val PAPER_WIDTH_MM_MILS = 2278
     private const val PAPER_WIDTH_PTS = 164
     private const val COLS_58MM = 32
-    private const val HORIZONTAL_MARGIN_PTS = 12f
+    private const val HORIZONTAL_MARGIN_PTS = 14f
     private const val TOP_MARGIN_PTS = 12f
     private const val BOTTOM_MARGIN_PTS = 16f
 
@@ -428,6 +428,7 @@ object Receipt58mmPrinter {
                     val dateLabel = dateIso?.let { Formatters.formatIsoDateIndonesian(it) }
                         ?: setoran.depositDate.ifBlank { "-" }
                     val depositorLabel = setoran.depositorName.ifBlank { "-" }
+                    val methodLabel = setoran.method.ifBlank { "-" }
                     add(
                         ReceiptLine(
                             text = twoColumn(dateLabel, amountText),
@@ -436,8 +437,18 @@ object Receipt58mmPrinter {
                             bold = true
                         )
                     )
-                    wrapText("$depositorLabel · ${setoran.method}")
-                        .forEach { add(ReceiptLine(it)) }
+                    if (depositorLabel.length + 1 + methodLabel.length <= COLS_58MM) {
+                        add(
+                            ReceiptLine(
+                                text = twoColumn(depositorLabel, methodLabel),
+                                leftText = depositorLabel,
+                                rightText = methodLabel
+                            )
+                        )
+                    } else {
+                        wrapText("$depositorLabel · $methodLabel")
+                            .forEach { add(ReceiptLine(it)) }
+                    }
                     if (index < state.list.lastIndex) {
                         add(ReceiptLine(text = divider, isDivider = true))
                     }
@@ -585,6 +596,9 @@ object Receipt58mmPrinter {
 
         private var pageWidthPts = PAPER_WIDTH_PTS
         private var pageHeightPts = contentHeightPts
+        private var minMarginLeftPts = 0f
+        private var minMarginRightPts = 0f
+        private var minMarginTopPts = 0f
 
         override fun onLayout(
             oldAttributes: PrintAttributes?,
@@ -599,6 +613,11 @@ object Receipt58mmPrinter {
             }
 
             val media = newAttributes.mediaSize
+            val margins = newAttributes.minMargins
+            minMarginLeftPts = ((margins?.leftMils ?: 0) / 1000f) * 72f
+            minMarginRightPts = ((margins?.rightMils ?: 0) / 1000f) * 72f
+            minMarginTopPts = ((margins?.topMils ?: 0) / 1000f) * 72f
+
             pageWidthPts = if (media != null) {
                 ((media.widthMils / 1000f) * 72f).roundToInt().coerceAtLeast(PAPER_WIDTH_PTS)
             } else {
@@ -648,45 +667,67 @@ object Receipt58mmPrinter {
             }
         }
 
+        private fun drawSymmetricDashedLine(
+            canvas: Canvas,
+            leftX: Float,
+            rightX: Float,
+            y: Float,
+            basePaint: Paint
+        ) {
+            val span = (rightX - leftX).coerceAtLeast(10f)
+            val dash = 3f
+            val nominalGap = 2f
+            val dashCount = ((span + nominalGap) / (dash + nominalGap)).roundToInt().coerceAtLeast(2)
+            val actualGap = ((span - dashCount * dash) / (dashCount - 1)).coerceAtLeast(0.8f)
+            val paint = Paint(basePaint).apply {
+                pathEffect = DashPathEffect(floatArrayOf(dash, actualGap), 0f)
+            }
+            canvas.drawLine(leftX, y, rightX, y, paint)
+        }
+
         private fun drawReceipt(canvas: Canvas) {
             canvas.drawColor(Color.WHITE)
 
             val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 typeface = monoTypeface
-                textSize = 6.7f
+                textSize = 6.5f
             }
             val boldPaint = Paint(normalPaint).apply {
                 typeface = Typeface.create(monoTypeface, Typeface.BOLD)
             }
             val largePaint = Paint(boldPaint).apply {
-                textSize = 7.8f
+                textSize = 7.6f
             }
             val dashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 strokeWidth = 0.7f
                 style = Paint.Style.STROKE
-                pathEffect = DashPathEffect(floatArrayOf(3f, 2f), 0f)
             }
 
             val receiptWidth = minOf(pageWidthPts, PAPER_WIDTH_PTS).toFloat()
             val receiptOriginX = ((pageWidthPts - receiptWidth) / 2f).coerceAtLeast(0f)
-            val leftX = receiptOriginX + HORIZONTAL_MARGIN_PTS
-            val rightX = receiptOriginX + receiptWidth - HORIZONTAL_MARGIN_PTS
+            val symmetricMargin = maxOf(
+                HORIZONTAL_MARGIN_PTS,
+                minMarginLeftPts - receiptOriginX,
+                minMarginRightPts - receiptOriginX
+            ).coerceAtMost((receiptWidth - 60f) / 2f)
+            val leftX = receiptOriginX + symmetricMargin
+            val rightX = receiptOriginX + receiptWidth - symmetricMargin
             val centerX = (leftX + rightX) / 2f
             val printableWidth = (rightX - leftX).coerceAtLeast(40f)
 
-            var y = TOP_MARGIN_PTS + 7.0f
+            var y = maxOf(TOP_MARGIN_PTS, minMarginTopPts) + 7.0f
             lines.forEach { line ->
                 when {
                     line.isDoubleDivider -> {
                         val lineY = y - 2.6f
-                        canvas.drawLine(leftX, lineY - 1.3f, rightX, lineY - 1.3f, dashedPaint)
-                        canvas.drawLine(leftX, lineY + 1.3f, rightX, lineY + 1.3f, dashedPaint)
+                        drawSymmetricDashedLine(canvas, leftX, rightX, lineY - 1.3f, dashedPaint)
+                        drawSymmetricDashedLine(canvas, leftX, rightX, lineY + 1.3f, dashedPaint)
                     }
                     line.isDivider -> {
                         val lineY = y - 2.2f
-                        canvas.drawLine(leftX, lineY, rightX, lineY, dashedPaint)
+                        drawSymmetricDashedLine(canvas, leftX, rightX, lineY, dashedPaint)
                     }
                     line.leftText != null && line.rightText != null -> {
                         val paint = when {
