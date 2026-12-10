@@ -401,27 +401,17 @@ object Receipt58mmPrinter {
                     val dateLabel = setoran.depositDate.ifBlank {
                         Formatters.formatOrderDateTime(setoran.createdAt).ifBlank { "-" }
                     }
-                    val statusLabel = if (setoran.status == "terverifikasi") "Terverifikasi" else "Menunggu"
+                    val depositorLabel = setoran.depositorName.ifBlank { "-" }
                     add(
                         ReceiptLine(
-                            text = twoColumn(setoran.depositCode, amountText),
-                            leftText = setoran.depositCode,
+                            text = twoColumn(dateLabel, amountText),
+                            leftText = dateLabel,
                             rightText = amountText,
                             bold = true
                         )
                     )
-                    wrapText("$dateLabel · $statusLabel · ${setoran.method}")
+                    wrapText("$depositorLabel · ${setoran.method}")
                         .forEach { add(ReceiptLine(it)) }
-                    val depositorInfo = buildString {
-                        append("Penyetor: ${setoran.depositorName.ifBlank { "-" }}")
-                        if (setoran.referenceNo.isNotBlank()) {
-                            append(" (Ref: ${setoran.referenceNo})")
-                        }
-                    }
-                    wrapText(depositorInfo).forEach { add(ReceiptLine(it)) }
-                    if (setoran.notes.isNotBlank()) {
-                        wrapText("Catatan: ${setoran.notes}").forEach { add(ReceiptLine(it)) }
-                    }
                     if (index < state.list.lastIndex) {
                         add(ReceiptLine(text = divider, isDivider = true))
                     }
