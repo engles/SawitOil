@@ -391,6 +391,42 @@ object Receipt58mmPrinter {
                     large = true
                 )
             )
+            add(ReceiptLine(text = divider, isDivider = true))
+            add(ReceiptLine("RIWAYAT SETORAN (${state.list.size})", bold = true))
+            if (state.list.isEmpty()) {
+                add(ReceiptLine("Belum ada riwayat setoran."))
+            } else {
+                state.list.forEachIndexed { index, setoran ->
+                    val amountText = Formatters.formatRupiah(setoran.amount)
+                    val dateLabel = setoran.depositDate.ifBlank {
+                        Formatters.formatOrderDateTime(setoran.createdAt).ifBlank { "-" }
+                    }
+                    val statusLabel = if (setoran.status == "terverifikasi") "Terverifikasi" else "Menunggu"
+                    add(
+                        ReceiptLine(
+                            text = twoColumn(setoran.depositCode, amountText),
+                            leftText = setoran.depositCode,
+                            rightText = amountText,
+                            bold = true
+                        )
+                    )
+                    wrapText("$dateLabel · $statusLabel · ${setoran.method}")
+                        .forEach { add(ReceiptLine(it)) }
+                    val depositorInfo = buildString {
+                        append("Penyetor: ${setoran.depositorName.ifBlank { "-" }}")
+                        if (setoran.referenceNo.isNotBlank()) {
+                            append(" (Ref: ${setoran.referenceNo})")
+                        }
+                    }
+                    wrapText(depositorInfo).forEach { add(ReceiptLine(it)) }
+                    if (setoran.notes.isNotBlank()) {
+                        wrapText("Catatan: ${setoran.notes}").forEach { add(ReceiptLine(it)) }
+                    }
+                    if (index < state.list.lastIndex) {
+                        add(ReceiptLine(text = divider, isDivider = true))
+                    }
+                }
+            }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
             add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
         }
