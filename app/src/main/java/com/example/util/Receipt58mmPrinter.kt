@@ -21,6 +21,8 @@ import android.print.PrintManager
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.model.Order
+import com.example.data.model.Setoran
+import com.example.ui.SetoranUiState
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
@@ -149,11 +151,258 @@ object Receipt58mmPrinter {
         }
     }
 
+    fun buildSetoranReceiptLines(
+        setoran: Setoran,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ): List<ReceiptLine> {
+        val divider = "-".repeat(COLS_58MM)
+        val doubleDivider = "- ".repeat(COLS_58MM / 2)
+        val resolvedTitle = reportTitle.trim().ifEmpty { DEFAULT_REPORT_TITLE }
+        val statusLabel = if (setoran.status == "terverifikasi") "TERVERIFIKASI" else "MENUNGGU"
+        val dateLabel = setoran.depositDate.ifBlank {
+            Formatters.formatOrderDateTime(setoran.createdAt).ifBlank { "-" }
+        }
+
+        return buildList {
+            add(ReceiptLine(resolvedTitle, bold = true, large = true, align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Bukti Setoran Kas / Dana", align = ReceiptAlign.CENTER))
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(
+                ReceiptLine(
+                    text = twoColumn("No Setor", setoran.depositCode),
+                    leftText = "No Setor",
+                    rightText = setoran.depositCode,
+                    bold = true
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Tanggal", dateLabel),
+                    leftText = "Tanggal",
+                    rightText = dateLabel
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Status", statusLabel),
+                    leftText = "Status",
+                    rightText = statusLabel
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Metode", setoran.method),
+                    leftText = "Metode",
+                    rightText = setoran.method
+                )
+            )
+            add(ReceiptLine(text = divider, isDivider = true))
+            add(ReceiptLine("Penyetor:", bold = true))
+            wrapText(setoran.depositorName.ifBlank { "-" }).forEach { add(ReceiptLine(it)) }
+            if (setoran.referenceNo.isNotBlank()) {
+                wrapText("Ref: ${setoran.referenceNo}").forEach { add(ReceiptLine(it)) }
+            }
+            add(ReceiptLine(text = divider, isDivider = true))
+            val amountText = Formatters.formatRupiah(setoran.amount)
+            add(
+                ReceiptLine(
+                    text = twoColumn("TOTAL SETOR", amountText),
+                    leftText = "TOTAL SETOR",
+                    rightText = amountText,
+                    bold = true,
+                    large = true
+                )
+            )
+            if (setoran.notes.isNotBlank()) {
+                add(ReceiptLine(text = divider, isDivider = true))
+                wrapText("Catatan: ${setoran.notes}").forEach { add(ReceiptLine(it)) }
+            }
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(ReceiptLine("Bukti setoran sah", align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+        }
+    }
+
+    fun buildOrderSetoranReceiptLines(
+        order: Order,
+        matchedSetorans: List<Setoran>,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ): List<ReceiptLine> {
+        val divider = "-".repeat(COLS_58MM)
+        val doubleDivider = "- ".repeat(COLS_58MM / 2)
+        val resolvedTitle = reportTitle.trim().ifEmpty { DEFAULT_REPORT_TITLE }
+        val dateTime = Formatters.formatOrderDateTime(order.createdAt).ifBlank { "-" }
+        val sudahDisetor = matchedSetorans.sumOf { it.amount }
+        val pendingAmount = matchedSetorans.filter { it.status != "terverifikasi" }.sumOf { it.amount }
+        val sisaBelumSetor = (order.totalBuyAmount - sudahDisetor).coerceAtLeast(0)
+
+        return buildList {
+            add(ReceiptLine(resolvedTitle, bold = true, large = true, align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Nota Setoran Per Order", align = ReceiptAlign.CENTER))
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(
+                ReceiptLine(
+                    text = twoColumn("No Order", order.orderCode),
+                    leftText = "No Order",
+                    rightText = order.orderCode,
+                    bold = true
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Tanggal", dateTime),
+                    leftText = "Tanggal",
+                    rightText = dateTime
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Bayar", order.paymentMethod),
+                    leftText = "Bayar",
+                    rightText = order.paymentMethod
+                )
+            )
+            add(ReceiptLine(text = divider, isDivider = true))
+            add(ReceiptLine("Pelanggan:", bold = true))
+            wrapText(
+                if (order.storeName.isNotEmpty()) "${order.customerName} (${order.storeName})"
+                else order.customerName
+            ).forEach { add(ReceiptLine(it)) }
+            add(ReceiptLine(text = divider, isDivider = true))
+            val wajibText = Formatters.formatRupiah(order.totalBuyAmount)
+            val sudahText = Formatters.formatRupiah(sudahDisetor)
+            val sisaText = Formatters.formatRupiah(sisaBelumSetor)
+            add(
+                ReceiptLine(
+                    text = twoColumn("Wajib Setor", wajibText),
+                    leftText = "Wajib Setor",
+                    rightText = wajibText
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Sudah Disetor", sudahText),
+                    leftText = "Sudah Disetor",
+                    rightText = sudahText,
+                    bold = true
+                )
+            )
+            if (pendingAmount > 0) {
+                val pendingText = Formatters.formatRupiah(pendingAmount)
+                add(
+                    ReceiptLine(
+                        text = twoColumn("Menunggu Verif", pendingText),
+                        leftText = "Menunggu Verif",
+                        rightText = pendingText
+                    )
+                )
+            }
+            add(
+                ReceiptLine(
+                    text = twoColumn("SISA SETOR", sisaText),
+                    leftText = "SISA SETOR",
+                    rightText = sisaText,
+                    bold = true,
+                    large = true
+                )
+            )
+            if (matchedSetorans.isNotEmpty()) {
+                add(ReceiptLine(text = divider, isDivider = true))
+                wrapText("Ref: ${matchedSetorans.joinToString(", ") { it.depositCode }}")
+                    .forEach { add(ReceiptLine(it)) }
+            }
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+        }
+    }
+
+    fun buildSetoranSummaryReceiptLines(
+        state: SetoranUiState,
+        reportTitle: String = DEFAULT_REPORT_TITLE
+    ): List<ReceiptLine> {
+        val divider = "-".repeat(COLS_58MM)
+        val doubleDivider = "- ".repeat(COLS_58MM / 2)
+        val resolvedTitle = reportTitle.trim().ifEmpty { DEFAULT_REPORT_TITLE }
+        val totalSudahDisetor = state.totalSetoranVerified + state.totalSetoranPending
+
+        return buildList {
+            add(ReceiptLine(resolvedTitle, bold = true, large = true, align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Rekap Setoran Order", align = ReceiptAlign.CENTER))
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(
+                ReceiptLine(
+                    text = twoColumn("Tanggal", Formatters.todayIsoDate()),
+                    leftText = "Tanggal",
+                    rightText = Formatters.todayIsoDate()
+                )
+            )
+            val orderCountText = "${state.completedOrders.size} Order"
+            add(
+                ReceiptLine(
+                    text = twoColumn("Order Selesai", orderCountText),
+                    leftText = "Order Selesai",
+                    rightText = orderCountText
+                )
+            )
+            add(ReceiptLine(text = divider, isDivider = true))
+            val wajibText = Formatters.formatRupiah(state.completedBuyAmount)
+            val sudahText = Formatters.formatRupiah(totalSudahDisetor)
+            val verifText = Formatters.formatRupiah(state.totalSetoranVerified)
+            val sisaText = Formatters.formatRupiah(state.belumDisetor)
+            add(
+                ReceiptLine(
+                    text = twoColumn("Wajib Setor", wajibText),
+                    leftText = "Wajib Setor",
+                    rightText = wajibText
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Sudah Disetor", sudahText),
+                    leftText = "Sudah Disetor",
+                    rightText = sudahText,
+                    bold = true
+                )
+            )
+            add(
+                ReceiptLine(
+                    text = twoColumn("Terverifikasi", verifText),
+                    leftText = "Terverifikasi",
+                    rightText = verifText
+                )
+            )
+            if (state.totalSetoranPending > 0) {
+                val pendingText = Formatters.formatRupiah(state.totalSetoranPending)
+                add(
+                    ReceiptLine(
+                        text = twoColumn("Menunggu Verif", pendingText),
+                        leftText = "Menunggu Verif",
+                        rightText = pendingText
+                    )
+                )
+            }
+            add(ReceiptLine(text = divider, isDivider = true))
+            add(
+                ReceiptLine(
+                    text = twoColumn("BELUM DISETOR", sisaText),
+                    leftText = "BELUM DISETOR",
+                    rightText = sisaText,
+                    bold = true,
+                    large = true
+                )
+            )
+            add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+        }
+    }
+
     fun buildPlainTextReceipt(
         order: Order,
         reportTitle: String = DEFAULT_REPORT_TITLE
-    ): String {
-        return buildReceiptLines(order, reportTitle).joinToString(separator = "\n") { line ->
+    ): String = buildPlainTextLines(buildReceiptLines(order, reportTitle))
+
+    fun buildPlainTextLines(lines: List<ReceiptLine>): String {
+        return lines.joinToString(separator = "\n") { line ->
             if (line.align == ReceiptAlign.CENTER && line.text.length < COLS_58MM) {
                 val padLeft = (COLS_58MM - line.text.length) / 2
                 " ".repeat(padLeft) + line.text
@@ -168,9 +417,17 @@ object Receipt58mmPrinter {
         order: Order,
         reportTitle: String = DEFAULT_REPORT_TITLE
     ) {
+        val lines = buildReceiptLines(order, reportTitle)
+        printLines58mm(context, lines, "Nota_${order.orderCode}_58mm")
+    }
+
+    fun printLines58mm(
+        context: Context,
+        lines: List<ReceiptLine>,
+        jobName: String
+    ) {
         val activity = context.findActivity() ?: context
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
-        val lines = buildReceiptLines(order, reportTitle)
         val contentHeightPts = estimateHeightPts(lines)
         val heightMils = ((contentHeightPts / 72f) * 1000f).roundToInt().coerceAtLeast(2400)
 
@@ -186,7 +443,6 @@ object Receipt58mmPrinter {
             .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
             .build()
 
-        val jobName = "Nota_${order.orderCode}_58mm"
         val monoTypeface = runCatching {
             ResourcesCompat.getFont(activity, R.font.roboto_mono)
         }.getOrNull() ?: Typeface.MONOSPACE
@@ -202,10 +458,18 @@ object Receipt58mmPrinter {
         order: Order,
         reportTitle: String = DEFAULT_REPORT_TITLE
     ) {
-        val receiptText = buildPlainTextReceipt(order, reportTitle)
+        shareLinesText(context, buildReceiptLines(order, reportTitle), "Nota ${order.orderCode}")
+    }
+
+    fun shareLinesText(
+        context: Context,
+        lines: List<ReceiptLine>,
+        subject: String
+    ) {
+        val receiptText = buildPlainTextLines(lines)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Nota ${order.orderCode}")
+            putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, receiptText)
         }
         val chooser = Intent.createChooser(sendIntent, "Bagikan / Kirim Nota 58mm")

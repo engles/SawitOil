@@ -67,6 +67,7 @@ import com.example.ui.theme.StatusDanger
 import com.example.util.Formatters
 import com.example.util.Receipt58mmPrinter
 import com.example.util.ReceiptAlign
+import com.example.util.ReceiptLine
 
 private val paymentOptions = listOf("COD", "Tunai", "Transfer BCA", "Transfer BRI", "QRIS")
 
@@ -405,7 +406,24 @@ fun Receipt58mmPreviewDialog(
     val lines = remember(order, reportTitle) {
         Receipt58mmPrinter.buildReceiptLines(order, reportTitle)
     }
+    ReceiptLinesPreviewDialog(
+        lines = lines,
+        title = "Preview Nota 58mm",
+        onDismiss = onDismiss,
+        onPrint58mm = onPrint58mm,
+        onShareText = onShareText
+    )
+}
 
+@Composable
+fun ReceiptLinesPreviewDialog(
+    lines: List<ReceiptLine>,
+    title: String = "Preview Nota 58mm",
+    subtitle: String = "Ukuran kertas thermal 58mm (32 kolom)",
+    onDismiss: () -> Unit,
+    onPrint58mm: () -> Unit,
+    onShareText: () -> Unit
+) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -422,14 +440,14 @@ fun Receipt58mmPreviewDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Pratinjau Nota 58mm",
+                            text = title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Ukuran kertas thermal 58mm (32 kolom)",
+                            text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

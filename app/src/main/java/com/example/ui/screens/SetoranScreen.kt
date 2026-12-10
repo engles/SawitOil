@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,11 +74,13 @@ import com.example.R
 import com.example.data.model.Order
 import com.example.data.model.Setoran
 import com.example.ui.MainViewModel
+import com.example.ui.components.ReceiptLinesPreviewDialog
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.DarkBannerSurface
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSelesai
 import com.example.util.Formatters
+import com.example.util.Receipt58mmPrinter
 
 private val setoranMethods = listOf(
     "Tunai" to "Tunai ke Kasir",
@@ -95,6 +101,12 @@ private data class SetoranDraft(
     val notes: String = ""
 )
 
+private sealed interface SetoranPrintTarget {
+    data class Deposit(val setoran: Setoran) : SetoranPrintTarget
+    data class OrderStatus(val order: Order, val matchedSetorans: List<Setoran>) : SetoranPrintTarget
+    data object Summary : SetoranPrintTarget
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetoranScreen(
@@ -102,10 +114,13 @@ fun SetoranScreen(
 ) {
     val state by viewModel.setoranState.collectAsStateWithLifecycle()
     val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
+    val printReportTitle by viewModel.printReportTitle.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var activeFilter by remember { mutableStateOf(SetoranViewFilter.ALL) }
     var draftToCreate by remember { mutableStateOf<SetoranDraft?>(null) }
     var setoranToDelete by remember { mutableStateOf<Setoran?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
+    var printTarget by remember { mutableStateOf<SetoranPrintTarget?>(null) }
 
     val orderMatchedSetorans = remember(state.completedOrders, state.list) {
         state.completedOrders.associate { order ->
@@ -189,6 +204,21 @@ fun SetoranScreen(
                                     color = Color(0xFF86EFAC),
                                     modifier = Modifier.testTag("setoran_total_sudah_disetor")
                                 )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = { printTarget = SetoranPrintTarget.Summary },
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    modifier = Modifier.testTag("print_setoran_summary_58mm")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Print,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Cetak Rekap 58mm")
+                                }
                             }
                         }
                     }
@@ -257,6 +287,9 @@ fun SetoranScreen(
                                 OrderSetoranCard(
                                     order = order,
                                     matchedSetorans = matchedList,
+                                    onPrint58mm = {
+                                        printTarget = SetoranPrintTarget.OrderStatus(order, matchedList)
+                                    },
                                     onRecordSetoran = {
                                         draftToCreate = SetoranDraft(
                                             amount = if (sisaBelumSetor > 0) sisaBelumSetor else order.totalBuyAmount,
@@ -319,6 +352,7 @@ fun SetoranScreen(
                                 SetoranCard(
                                     setoran = setoran,
                                     canDelete = isAdminLoggedIn,
+                                    onPrint58mm = { printTarget = SetoranPrintTarget.Deposit(setoran) },
                                     onVerify = { viewModel.verifySetoran(setoran) },
                                     onDelete = { setoranToDelete = setoran }
                                 )
@@ -393,12 +427,56 @@ fun SetoranScreen(
             }
         )
     }
+    printTarget?.let { target ->
+        val previewTitle = when (target) {
+            is SetoranPrintTarget.Deposit -> "Preview Bukti Setoran 58mm"
+            is SetoranPrintTarget.OrderStatus -> "Preview Setoran Order 58mm"
+            SetoranPrintTarget.Summary -> "Preview Rekap Setoran 58mm"
+        }
+        val lines = remember(target, state, printReportTitle) {
+            when (target) {
+                is SetoranPrintTarget.Deposit ->
+                    Receipt58mmPrinter.buildSetoranReceiptLines(target.setoran, printReportTitle)
+                is SetoranPrintTarget.OrderStatus ->
+                    Receipt58mmPrinter.buildOrderSetoranReceiptLines(
+                        target.order,
+                        target.matchedSetorans,
+                        printReportTitle
+                    )
+                SetoranPrintTarget.Summary ->
+                    Receipt58mmPrinter.buildSetoranSummaryReceiptLines(state, printReportTitle)
+            }
+        }
+        val jobName = when (target) {
+            is SetoranPrintTarget.Deposit -> "Setoran_${target.setoran.depositCode}_58mm"
+            is SetoranPrintTarget.OrderStatus -> "Setoran_${target.order.orderCode}_58mm"
+            SetoranPrintTarget.Summary -> "Rekap_Setoran_58mm"
+        }
+        val shareSubject = when (target) {
+            is SetoranPrintTarget.Deposit -> "Bukti Setoran ${target.setoran.depositCode}"
+            is SetoranPrintTarget.OrderStatus -> "Setoran Order ${target.order.orderCode}"
+            SetoranPrintTarget.Summary -> "Rekap Setoran ${Formatters.todayIsoDate()}"
+        }
+        ReceiptLinesPreviewDialog(
+            lines = lines,
+            title = previewTitle,
+            onDismiss = { printTarget = null },
+            onPrint58mm = {
+                Receipt58mmPrinter.printLines58mm(context, lines, jobName)
+            },
+            onShareText = {
+                Receipt58mmPrinter.shareLinesText(context, lines, shareSubject)
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OrderSetoranCard(
     order: Order,
     matchedSetorans: List<Setoran>,
+    onPrint58mm: () -> Unit,
     onRecordSetoran: () -> Unit
 ) {
     val profit = order.totalAmount - order.totalBuyAmount
@@ -569,30 +647,38 @@ private fun OrderSetoranCard(
                     }
                 }
             }
-            if (matchedSetorans.isNotEmpty() || sisaBelumSetor > 0) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (matchedSetorans.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Ref: ${matchedSetorans.joinToString(", ") { it.depositCode }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onPrint58mm,
+                    modifier = Modifier.testTag("print_order_setoran_58mm_${order.id}")
                 ) {
-                    if (matchedSetorans.isNotEmpty()) {
-                        Text(
-                            text = "Ref: ${matchedSetorans.joinToString(", ") { it.depositCode }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                    if (sisaBelumSetor > 0) {
-                        OutlinedButton(
-                            onClick = onRecordSetoran,
-                            modifier = Modifier.testTag("record_order_setoran_${order.id}")
-                        ) {
-                            Text(if (sudahDisetor > 0) "Catat Sisa" else "Catat Setoran")
-                        }
+                    Icon(
+                        imageVector = Icons.Outlined.Print,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cetak 58mm")
+                }
+                if (sisaBelumSetor > 0) {
+                    OutlinedButton(
+                        onClick = onRecordSetoran,
+                        modifier = Modifier.testTag("record_order_setoran_${order.id}")
+                    ) {
+                        Text(if (sudahDisetor > 0) "Catat Sisa" else "Catat Setoran")
                     }
                 }
             }
@@ -600,10 +686,12 @@ private fun OrderSetoranCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SetoranCard(
     setoran: Setoran,
     canDelete: Boolean,
+    onPrint58mm: () -> Unit,
     onVerify: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -659,35 +747,45 @@ private fun SetoranCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (!isVerified || canDelete) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            Spacer(modifier = Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onPrint58mm,
+                    modifier = Modifier.testTag("print_setoran_58mm_${setoran.id}")
                 ) {
-                    if (!isVerified) {
-                        OutlinedButton(
-                            onClick = onVerify,
-                            modifier = Modifier.testTag("verify_setoran_${setoran.id}")
-                        ) {
-                            Text("Verifikasi")
-                        }
+                    Icon(
+                        imageVector = Icons.Outlined.Print,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cetak 58mm")
+                }
+                if (!isVerified) {
+                    OutlinedButton(
+                        onClick = onVerify,
+                        modifier = Modifier.testTag("verify_setoran_${setoran.id}")
+                    ) {
+                        Text("Verifikasi")
                     }
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (canDelete) {
-                        TextButton(
-                            onClick = onDelete,
-                            modifier = Modifier.testTag("delete_setoran_${setoran.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = null,
-                                tint = StatusDanger,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_delete), color = StatusDanger)
-                        }
+                }
+                if (canDelete) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("delete_setoran_${setoran.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = StatusDanger,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_delete), color = StatusDanger)
                     }
                 }
             }
