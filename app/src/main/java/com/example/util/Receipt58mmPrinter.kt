@@ -143,14 +143,6 @@ object Receipt58mmPrinter {
                 )
             }
             add(ReceiptLine(text = divider, isDivider = true))
-            val volumeText = "${Formatters.formatLiters(order.totalLiters)} L"
-            add(
-                ReceiptLine(
-                    text = twoColumn("Total Volume", volumeText),
-                    leftText = "Total Volume",
-                    rightText = volumeText
-                )
-            )
             val totalBayarText = Formatters.formatRupiah(order.totalAmount)
             add(
                 ReceiptLine(
@@ -303,14 +295,6 @@ object Receipt58mmPrinter {
                 }
             }
             add(ReceiptLine(text = divider, isDivider = true))
-            val volumeText = "${Formatters.formatLiters(order.totalLiters)} L"
-            add(
-                ReceiptLine(
-                    text = twoColumn("Total Volume", volumeText),
-                    leftText = "Total Volume",
-                    rightText = volumeText
-                )
-            )
             val wajibText = Formatters.formatRupiah(order.totalBuyAmount)
             val sudahText = Formatters.formatRupiah(sudahDisetor)
             val sisaText = Formatters.formatRupiah(sisaBelumSetor)
