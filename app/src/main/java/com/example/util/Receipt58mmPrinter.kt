@@ -80,22 +80,6 @@ object Receipt58mmPrinter {
                     rightText = dateTime
                 )
             )
-            val customerDisplay = if (order.storeName.isNotEmpty()) {
-                "${order.customerName} (${order.storeName})"
-            } else {
-                order.customerName
-            }.ifBlank { "-" }
-            if ("Pelanggan".length + 1 + customerDisplay.length <= COLS_58MM) {
-                add(
-                    ReceiptLine(
-                        text = twoColumn("Pelanggan", customerDisplay),
-                        leftText = "Pelanggan",
-                        rightText = customerDisplay
-                    )
-                )
-            } else {
-                wrapText("Pelanggan: $customerDisplay").forEach { add(ReceiptLine(it)) }
-            }
             val cleanPhone = order.phone.trim()
             if (cleanPhone.isNotEmpty()) {
                 if ("HP".length + 1 + cleanPhone.length <= COLS_58MM) {
@@ -286,12 +270,6 @@ object Receipt58mmPrinter {
                     rightText = order.paymentMethod
                 )
             )
-            add(ReceiptLine(text = divider, isDivider = true))
-            add(ReceiptLine("Pelanggan:", bold = true))
-            wrapText(
-                if (order.storeName.isNotEmpty()) "${order.customerName} (${order.storeName})"
-                else order.customerName
-            ).forEach { add(ReceiptLine(it)) }
             if (order.items.isNotEmpty()) {
                 add(ReceiptLine(text = divider, isDivider = true))
                 order.items.forEach { item ->
