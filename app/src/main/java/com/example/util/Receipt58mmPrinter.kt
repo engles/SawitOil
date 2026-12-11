@@ -444,38 +444,23 @@ object Receipt58mmPrinter {
             if (state.list.isEmpty()) {
                 add(ReceiptLine("Belum ada riwayat setoran."))
             } else {
-                state.list.forEachIndexed { index, setoran ->
+                state.list.forEach { setoran ->
                     val amountText = Formatters.formatRupiah(setoran.amount)
                     val dateIso = setoran.depositDate.trim().take(10).takeIf {
                         Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
                     } ?: Formatters.orderDateIsoUtc7(setoran.createdAt)
-                    val dateLabel = dateIso?.let { Formatters.formatIsoDateIndonesian(it) }
+                    val dateLabel = dateIso?.let { Formatters.formatCompactIsoDate(it) }
                         ?: setoran.depositDate.ifBlank { "-" }
                     val depositorLabel = setoran.depositorName.ifBlank { "-" }
                     val methodLabel = setoran.method.ifBlank { "-" }
+                    val leftInfo = "$dateLabel $depositorLabel · $methodLabel"
                     add(
                         ReceiptLine(
-                            text = twoColumn(dateLabel, amountText),
-                            leftText = dateLabel,
-                            rightText = amountText,
-                            bold = true
+                            text = twoColumn(leftInfo, amountText),
+                            leftText = leftInfo,
+                            rightText = amountText
                         )
                     )
-                    if (depositorLabel.length + 1 + methodLabel.length <= COLS_58MM) {
-                        add(
-                            ReceiptLine(
-                                text = twoColumn(depositorLabel, methodLabel),
-                                leftText = depositorLabel,
-                                rightText = methodLabel
-                            )
-                        )
-                    } else {
-                        wrapText("$depositorLabel · $methodLabel")
-                            .forEach { add(ReceiptLine(it)) }
-                    }
-                    if (index < state.list.lastIndex) {
-                        add(ReceiptLine(text = divider, isDivider = true))
-                    }
                 }
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
@@ -772,12 +757,26 @@ object Receipt58mmPrinter {
                             else -> normalPaint
                         }
                         val minGap = 4f
-                        val combinedWidth = paint.measureText(line.leftText) + minGap + paint.measureText(line.rightText)
-                        if (combinedWidth > printableWidth) {
-                            paint.textScaleX = (printableWidth / combinedWidth).coerceIn(0.62f, 1f)
+                        val rightWidth = paint.measureText(line.rightText)
+                        val maxLeftWidth = (printableWidth - minGap - rightWidth)
+                            .coerceAtLeast(printableWidth * 0.45f)
+                        val leftWidth = paint.measureText(line.leftText)
+                        if (leftWidth > maxLeftWidth) {
+                            val leftPaint = Paint(paint).apply {
+                                val ratio = (maxLeftWidth / leftWidth).coerceIn(0.50f, 1f)
+                                if (ratio < 0.82f) {
+                                    textSize = (paint.textSize * (ratio / 0.85f)).coerceAtLeast(4.8f)
+                                    textScaleX = 0.85f
+                                } else {
+                                    textScaleX = ratio
+                                }
+                            }
+                            leftPaint.textAlign = Paint.Align.LEFT
+                            canvas.drawText(line.leftText, leftX, y, leftPaint)
+                        } else {
+                            paint.textAlign = Paint.Align.LEFT
+                            canvas.drawText(line.leftText, leftX, y, paint)
                         }
-                        paint.textAlign = Paint.Align.LEFT
-                        canvas.drawText(line.leftText, leftX, y, paint)
                         paint.textAlign = Paint.Align.RIGHT
                         canvas.drawText(line.rightText, rightX, y, paint)
                         paint.textScaleX = 1f

@@ -105,6 +105,13 @@ object Formatters {
         return "$day $monthName $year"
     }
 
+    fun formatCompactIsoDate(isoDate: String): String {
+        val parts = isoDate.split("-")
+        if (parts.size != 3) return isoDate
+        val shortYear = parts[0].takeLast(2)
+        return "${parts[2]}/${parts[1]}/$shortYear"
+    }
+
     private fun parseTimestamp(input: String): Date? {
         val tzPatterns = listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",

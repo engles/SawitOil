@@ -502,7 +502,7 @@ fun ReceiptLinesPreviewDialog(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.Top
                                     ) {
                                         Text(
                                             text = line.leftText,
@@ -511,7 +511,7 @@ fun ReceiptLinesPreviewDialog(
                                             lineHeight = if (line.large) 15.sp else 14.sp,
                                             fontWeight = if (line.bold) FontWeight.Bold else FontWeight.Normal,
                                             color = Color(0xFF111827),
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier
                                                 .weight(1f)
