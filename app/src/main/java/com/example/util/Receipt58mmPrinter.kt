@@ -294,7 +294,6 @@ object Receipt58mmPrinter {
             ).forEach { add(ReceiptLine(it)) }
             if (order.items.isNotEmpty()) {
                 add(ReceiptLine(text = divider, isDivider = true))
-                add(ReceiptLine("DETAIL ITEM", bold = true)) /* DETAIL ITEM */
                 order.items.forEach { item ->
                     wrapText(item.productName.ifBlank { "-" }).forEach { line ->
                         add(ReceiptLine(line, bold = true))
