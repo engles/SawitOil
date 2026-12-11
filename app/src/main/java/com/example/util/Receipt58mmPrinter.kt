@@ -43,12 +43,12 @@ data class ReceiptLine(
 )
 
 object Receipt58mmPrinter {
-    // 58mm thermal paper width: 58mm ≈ 164pt (48mm / 136pt printable area + 5mm / 14pt margin per side)
+    // 58mm thermal paper width: 58mm ≈ 164pt (8pt left/right margin -> 148pt printable width)
     const val DEFAULT_REPORT_TITLE = "SAWITNIAGA"
     private const val PAPER_WIDTH_MM_MILS = 2278
     private const val PAPER_WIDTH_PTS = 164
     private const val COLS_58MM = 32
-    private const val HORIZONTAL_MARGIN_PTS = 14f
+    private const val HORIZONTAL_MARGIN_PTS = 8f
     private const val TOP_MARGIN_PTS = 12f
     private const val BOTTOM_MARGIN_PTS = 16f
 
@@ -80,13 +80,50 @@ object Receipt58mmPrinter {
                     rightText = dateTime
                 )
             )
-            add(
-                ReceiptLine(
-                    text = twoColumn("Status", order.status.uppercase()),
-                    leftText = "Status",
-                    rightText = order.status.uppercase()
+            val customerDisplay = if (order.storeName.isNotEmpty()) {
+                "${order.customerName} (${order.storeName})"
+            } else {
+                order.customerName
+            }.ifBlank { "-" }
+            if ("Pelanggan".length + 1 + customerDisplay.length <= COLS_58MM) {
+                add(
+                    ReceiptLine(
+                        text = twoColumn("Pelanggan", customerDisplay),
+                        leftText = "Pelanggan",
+                        rightText = customerDisplay
+                    )
                 )
-            )
+            } else {
+                wrapText("Pelanggan: $customerDisplay").forEach { add(ReceiptLine(it)) }
+            }
+            val cleanPhone = order.phone.trim()
+            if (cleanPhone.isNotEmpty()) {
+                if ("HP".length + 1 + cleanPhone.length <= COLS_58MM) {
+                    add(
+                        ReceiptLine(
+                            text = twoColumn("HP", cleanPhone),
+                            leftText = "HP",
+                            rightText = cleanPhone
+                        )
+                    )
+                } else {
+                    wrapText("HP: $cleanPhone").forEach { add(ReceiptLine(it)) }
+                }
+            }
+            val cleanAddress = order.address.trim()
+            if (cleanAddress.isNotEmpty()) {
+                if ("Alamat".length + 1 + cleanAddress.length <= COLS_58MM) {
+                    add(
+                        ReceiptLine(
+                            text = twoColumn("Alamat", cleanAddress),
+                            leftText = "Alamat",
+                            rightText = cleanAddress
+                        )
+                    )
+                } else {
+                    wrapText("Alamat: $cleanAddress").forEach { add(ReceiptLine(it)) }
+                }
+            }
             add(
                 ReceiptLine(
                     text = twoColumn("Bayar", order.paymentMethod),
@@ -95,19 +132,6 @@ object Receipt58mmPrinter {
                 )
             )
             add(ReceiptLine(text = divider, isDivider = true))
-            add(ReceiptLine("Pelanggan:", bold = true))
-            wrapText(
-                if (order.storeName.isNotEmpty()) "${order.customerName} (${order.storeName})"
-                else order.customerName
-            ).forEach { add(ReceiptLine(it)) }
-            if (order.phone.isNotBlank()) {
-                wrapText("HP: ${order.phone}").forEach { add(ReceiptLine(it)) }
-            }
-            if (order.address.isNotBlank()) {
-                wrapText("Alamat: ${order.address}").forEach { add(ReceiptLine(it)) }
-            }
-            add(ReceiptLine(text = divider, isDivider = true))
-            add(ReceiptLine("RINCIAN ITEM", bold = true))
             order.items.forEach { item ->
                 wrapText(item.productName).forEach { line ->
                     add(ReceiptLine(line, bold = true))
@@ -568,10 +592,10 @@ object Receipt58mmPrinter {
     }
 
     private fun lineStepPts(line: ReceiptLine): Float = when {
-        line.isDoubleDivider -> 8.0f
-        line.isDivider -> 7.0f
-        line.large -> 11.5f
-        else -> 9.3f
+        line.isDoubleDivider -> 8.5f
+        line.isDivider -> 7.5f
+        line.large -> 12.2f
+        else -> 10.2f
     }
 
     private fun estimateHeightPts(lines: List<ReceiptLine>): Int {
@@ -688,24 +712,11 @@ object Receipt58mmPrinter {
         private fun drawReceipt(canvas: Canvas) {
             canvas.drawColor(Color.WHITE)
 
-            val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                typeface = monoTypeface
-                textSize = 6.5f
+            val receiptWidth = if (pageWidthPts <= 220) {
+                pageWidthPts.toFloat()
+            } else {
+                minOf(pageWidthPts, PAPER_WIDTH_PTS).toFloat()
             }
-            val boldPaint = Paint(normalPaint).apply {
-                typeface = Typeface.create(monoTypeface, Typeface.BOLD)
-            }
-            val largePaint = Paint(boldPaint).apply {
-                textSize = 7.6f
-            }
-            val dashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                strokeWidth = 0.7f
-                style = Paint.Style.STROKE
-            }
-
-            val receiptWidth = minOf(pageWidthPts, PAPER_WIDTH_PTS).toFloat()
             val receiptOriginX = ((pageWidthPts - receiptWidth) / 2f).coerceAtLeast(0f)
             val symmetricMargin = maxOf(
                 HORIZONTAL_MARGIN_PTS,
@@ -717,7 +728,32 @@ object Receipt58mmPrinter {
             val centerX = (leftX + rightX) / 2f
             val printableWidth = (rightX - leftX).coerceAtLeast(40f)
 
-            var y = maxOf(TOP_MARGIN_PTS, minMarginTopPts) + 7.0f
+            val probePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = monoTypeface
+                textSize = 10f
+            }
+            val refWidth32 = probePaint.measureText("M".repeat(COLS_58MM)).coerceAtLeast(100f)
+            val fittedNormalSize = (10f * (printableWidth / refWidth32)).coerceIn(6.5f, 9.5f)
+            val fittedLargeSize = (fittedNormalSize * 1.12f).coerceIn(7.4f, 10.6f)
+
+            val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                typeface = monoTypeface
+                textSize = fittedNormalSize
+            }
+            val boldPaint = Paint(normalPaint).apply {
+                typeface = Typeface.create(monoTypeface, Typeface.BOLD)
+            }
+            val largePaint = Paint(boldPaint).apply {
+                textSize = fittedLargeSize
+            }
+            val dashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                strokeWidth = 0.7f
+                style = Paint.Style.STROKE
+            }
+
+            var y = maxOf(TOP_MARGIN_PTS, minMarginTopPts) + fittedNormalSize
             lines.forEach { line ->
                 when {
                     line.isDoubleDivider -> {
@@ -735,7 +771,7 @@ object Receipt58mmPrinter {
                             line.bold -> boldPaint
                             else -> normalPaint
                         }
-                        val minGap = 6f
+                        val minGap = 4f
                         val combinedWidth = paint.measureText(line.leftText) + minGap + paint.measureText(line.rightText)
                         if (combinedWidth > printableWidth) {
                             paint.textScaleX = (printableWidth / combinedWidth).coerceIn(0.62f, 1f)
