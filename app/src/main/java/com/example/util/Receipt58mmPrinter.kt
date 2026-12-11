@@ -292,7 +292,33 @@ object Receipt58mmPrinter {
                 if (order.storeName.isNotEmpty()) "${order.customerName} (${order.storeName})"
                 else order.customerName
             ).forEach { add(ReceiptLine(it)) }
+            if (order.items.isNotEmpty()) {
+                add(ReceiptLine(text = divider, isDivider = true))
+                add(ReceiptLine("DETAIL ITEM", bold = true))
+                order.items.forEach { item ->
+                    wrapText(item.productName.ifBlank { "-" }).forEach { line ->
+                        add(ReceiptLine(line, bold = true))
+                    }
+                    val qtyPrice = "${item.qty} x ${Formatters.formatRupiah(item.unitBuyPrice)}"
+                    val buySubtotalText = Formatters.formatRupiah(item.buySubtotal)
+                    add(
+                        ReceiptLine(
+                            text = twoColumn(qtyPrice, buySubtotalText),
+                            leftText = qtyPrice,
+                            rightText = buySubtotalText
+                        )
+                    )
+                }
+            }
             add(ReceiptLine(text = divider, isDivider = true))
+            val volumeText = "${Formatters.formatLiters(order.totalLiters)} L"
+            add(
+                ReceiptLine(
+                    text = twoColumn("Total Volume", volumeText),
+                    leftText = "Total Volume",
+                    rightText = volumeText
+                )
+            )
             val wajibText = Formatters.formatRupiah(order.totalBuyAmount)
             val sudahText = Formatters.formatRupiah(sudahDisetor)
             val sisaText = Formatters.formatRupiah(sisaBelumSetor)
