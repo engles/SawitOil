@@ -444,7 +444,7 @@ object Receipt58mmPrinter {
             if (state.list.isEmpty()) {
                 add(ReceiptLine("Belum ada riwayat setoran."))
             } else {
-                state.list.forEach { setoran ->
+                state.list.forEachIndexed { index, setoran ->
                     val amountText = Formatters.formatRupiah(setoran.amount)
                     val dateIso = setoran.depositDate.trim().take(10).takeIf {
                         Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
@@ -453,14 +453,25 @@ object Receipt58mmPrinter {
                         ?: setoran.depositDate.ifBlank { "-" }
                     val depositorLabel = setoran.depositorName.ifBlank { "-" }
                     val methodLabel = setoran.method.ifBlank { "-" }
-                    val leftInfo = "$dateLabel $depositorLabel · $methodLabel"
+                    val leftInfo = "$dateLabel $depositorLabel"
                     add(
                         ReceiptLine(
                             text = twoColumn(leftInfo, amountText),
                             leftText = leftInfo,
-                            rightText = amountText
+                            rightText = amountText,
+                            bold = true
                         )
                     )
+                    add(
+                        ReceiptLine(
+                            text = twoColumn("", methodLabel),
+                            leftText = "",
+                            rightText = methodLabel
+                        )
+                    )
+                    if (index < state.list.lastIndex) {
+                        add(ReceiptLine(text = divider, isDivider = true))
+                    }
                 }
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
