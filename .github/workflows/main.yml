@@ -10,7 +10,7 @@ on:
       api_base_url:
         description: 'URL server Python Flask / PythonAnywhere (opsional)'
         required: false
-        default: 'https://fjinamgmail.pythonanywhere.com'
+        default: ''
       release_tag:
         description: 'Tag release (opsional, misal v1.0.0) untuk publish GitHub Release saat dijalankan manual'
         required: false
