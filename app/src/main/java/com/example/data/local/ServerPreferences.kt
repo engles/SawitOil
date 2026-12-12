@@ -18,6 +18,7 @@ private val Context.serverDataStore: DataStore<Preferences> by preferencesDataSt
 class ServerPreferences(private val context: Context) {
     private val baseUrlKey = stringPreferencesKey("flask_base_url")
     private val salesApiKeyKey = stringPreferencesKey("sales_api_key")
+    private val posCashierNameKey = stringPreferencesKey("pos_cashier_name")
     private val darkModeKey = booleanPreferencesKey("dark_mode_enabled")
     private val printReportTitleKey = stringPreferencesKey("print_report_title")
     private val orderReceiptHeaderKey = stringPreferencesKey("order_receipt_header")
@@ -32,6 +33,10 @@ class ServerPreferences(private val context: Context) {
 
     val salesApiKeyFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
         prefs[salesApiKeyKey]?.trim().orEmpty()
+    }
+
+    val posCashierNameFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
+        prefs[posCashierNameKey]?.takeIf { it.isNotBlank() } ?: DEFAULT_POS_CASHIER
     }
 
     val isDarkThemeFlow: Flow<Boolean> = context.serverDataStore.data.map { prefs ->
@@ -80,6 +85,13 @@ class ServerPreferences(private val context: Context) {
             } else {
                 prefs[salesApiKeyKey] = clean
             }
+        }
+    }
+
+    suspend fun savePosCashierName(name: String) {
+        val clean = name.trim().ifEmpty { DEFAULT_POS_CASHIER }
+        context.serverDataStore.edit { prefs ->
+            prefs[posCashierNameKey] = clean
         }
     }
 
@@ -155,5 +167,6 @@ class ServerPreferences(private val context: Context) {
         const val DEFAULT_PRINT_TITLE = "SAWITNIAGA"
         const val DEFAULT_ORDER_HEADER = "Nota Order Minyak Goreng"
         const val DEFAULT_ORDER_FOOTER = "Terima kasih atas pesanan Anda"
+        const val DEFAULT_POS_CASHIER = "API-Sales"
     }
 }

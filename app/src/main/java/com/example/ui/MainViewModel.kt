@@ -100,6 +100,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _salesApiKey = MutableStateFlow("")
     val salesApiKey: StateFlow<String> = _salesApiKey.asStateFlow()
 
+    private val _posCashierName = MutableStateFlow(ServerPreferences.DEFAULT_POS_CASHIER)
+    val posCashierName: StateFlow<String> = _posCashierName.asStateFlow()
+
     private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
     val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
 
@@ -199,6 +202,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val savedSalesApiKey = preferences.salesApiKeyFlow.first()
             _salesApiKey.value = savedSalesApiKey
 
+            val savedCashierName = preferences.posCashierNameFlow.first()
+            _posCashierName.value = savedCashierName
+
             OrderNotificationWorker.schedule(getApplication())
             if (savedMonitor && NotificationHelper.hasNotificationPermission(getApplication())) {
                 OrderMonitorService.start(getApplication())
@@ -273,6 +279,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 footer = cleanFooter
             )
             _snackbarEvents.tryEmit("Pengaturan judul, header, dan footer nota disimpan")
+        }
+    }
+
+    fun updatePosCashierName(rawName: String) {
+        val clean = rawName.trim().ifEmpty { ServerPreferences.DEFAULT_POS_CASHIER }
+        _posCashierName.value = clean
+        viewModelScope.launch {
+            preferences.savePosCashierName(clean)
+            _snackbarEvents.tryEmit("Kasir / Sales POS disimpan: $clean")
         }
     }
 
@@ -443,23 +458,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun submitPosSale(
         request: PosSaleRequest,
-        overrideApiKey: String? = null,
         onResult: (Result<Pair<PosSaleResponse, Order>>) -> Unit
     ) {
         viewModelScope.launch {
             try {
-                val cleanOverride = overrideApiKey?.trim()
-                val effectiveKey = if (!cleanOverride.isNullOrEmpty()) {
-                    if (cleanOverride != _salesApiKey.value) {
-                        preferences.saveSalesApiKey(cleanOverride)
-                        _salesApiKey.value = cleanOverride
-                    }
-                    cleanOverride
-                } else {
-                    _salesApiKey.value
-                }
-
-                val response = api.addPosSale(request, effectiveKey)
+                val response = api.addPosSale(request, _salesApiKey.value)
                 val productsBySku = _productsState.value.products
                     .filter { it.sku.isNotBlank() }
                     .associateBy { it.sku.trim().uppercase() }
@@ -497,9 +500,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     customerName = request.namaToko.trim(),
                     storeName = request.namaToko.trim(),
                     phone = request.phone.trim().ifEmpty { "-" },
-                    address = request.address.trim().ifEmpty { "POS Rest API" },
+                    address = request.address.trim().ifEmpty { "-" },
                     paymentMethod = request.paymentMethod.trim().ifEmpty { "Tunai" },
-                    notes = request.notes.trim().ifEmpty { "POS (${request.userAt.trim().ifEmpty { "API-Sales" }})" },
+                    notes = request.notes.trim().ifEmpty { "-" },
                     totalLiters = totalLiters,
                     totalAmount = response.totalHargaLapangan,
                     totalBuyAmount = totalBuyAmount,

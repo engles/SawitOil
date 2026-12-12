@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -100,6 +101,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.data.local.ServerPreferences
 import com.example.data.model.AppNotification
 import com.example.data.model.Order
 import com.example.service.OrderMonitorService
@@ -168,6 +170,7 @@ fun SawitNiagaApp(
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val baseUrl by viewModel.baseUrl.collectAsStateWithLifecycle()
     val salesApiKey by viewModel.salesApiKey.collectAsStateWithLifecycle()
+    val posCashierName by viewModel.posCashierName.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val productsState by viewModel.productsState.collectAsStateWithLifecycle()
     val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
@@ -183,6 +186,7 @@ fun SawitNiagaApp(
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
     var showEditReceiptSettingsDialog by remember { mutableStateOf(false) }
+    var showEditPosCashierDialog by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showOptionMenu by remember { mutableStateOf(false) }
     var showOrderFormSheet by remember { mutableStateOf(false) }
@@ -396,6 +400,31 @@ fun SawitNiagaApp(
                                     )
                                     DropdownMenuItem(
                                         text = {
+                                            Column {
+                                                Text("Setting Kasir / Sales POS")
+                                                Text(
+                                                    text = posCashierName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Person,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            showEditPosCashierDialog = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_edit_pos_cashier")
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
                                             Text(if (isDarkTheme) "Tema Gelap" else "Tema Terang")
                                         },
                                         leadingIcon = {
@@ -573,6 +602,17 @@ fun SawitNiagaApp(
         )
     }
 
+    if (showEditPosCashierDialog) {
+        EditPosCashierDialog(
+            currentName = posCashierName,
+            onDismiss = { showEditPosCashierDialog = false },
+            onSave = { newName ->
+                viewModel.updatePosCashierName(newName)
+                showEditPosCashierDialog = false
+            }
+        )
+    }
+
     if (showLoginDialog) {
         if (isAdminLoggedIn) {
             AdminSessionDialog(
@@ -616,13 +656,12 @@ fun SawitNiagaApp(
     if (showPosFormSheet) {
         PosFormBottomSheet(
             products = productsState.products,
-            defaultUserAt = adminUsername ?: "API-Sales",
-            currentApiKey = salesApiKey,
+            defaultUserAt = posCashierName,
+            onSaveDefaultCashier = { viewModel.updatePosCashierName(it) },
             onDismiss = { showPosFormSheet = false },
-            onSubmit = { req, overrideKey, onResult ->
+            onSubmit = { req, onResult ->
                 viewModel.submitPosSale(
                     request = req,
-                    overrideApiKey = overrideKey,
                     onResult = onResult
                 )
             },
@@ -1051,6 +1090,55 @@ private fun AdminLoginDialog(
                 modifier = Modifier.testTag("submit_admin_login_button")
             ) {
                 Text("Login")
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditPosCashierDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    var nameInput by remember(currentName) { mutableStateOf(currentName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Setting Kasir / Sales POS") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Nama kasir atau sales ini akan otomatis terisi di Form POS dan disimpan ke DataStore perangkat. Kosongkan untuk kembali ke default (${ServerPreferences.DEFAULT_POS_CASHIER}).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("Nama Kasir / Sales") },
+                    placeholder = { Text(ServerPreferences.DEFAULT_POS_CASHIER) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("setting_pos_cashier_input")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(nameInput) },
+                modifier = Modifier.testTag("save_pos_cashier_button")
+            ) {
+                Text(stringResource(R.string.action_save))
             }
         }
     )

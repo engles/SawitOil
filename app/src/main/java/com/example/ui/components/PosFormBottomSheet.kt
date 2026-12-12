@@ -28,8 +28,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -65,8 +64,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.Order
@@ -119,11 +116,10 @@ private data class PosDraftLine(
 fun PosFormBottomSheet(
     products: List<Product>,
     defaultUserAt: String,
-    currentApiKey: String,
+    onSaveDefaultCashier: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmit: (
         request: PosSaleRequest,
-        overrideApiKey: String?,
         onResult: (Result<Pair<PosSaleResponse, Order>>) -> Unit
     ) -> Unit,
     onSuccess: (PosSaleResponse, Order) -> Unit
@@ -131,17 +127,15 @@ fun PosFormBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var namaToko by remember { mutableStateOf("") }
     var tanggal by remember { mutableStateOf(Formatters.todayIsoDate()) }
-    var userAt by remember { mutableStateOf(defaultUserAt.ifBlank { "API-Sales" }) }
+    var userAt by remember(defaultUserAt) { mutableStateOf(defaultUserAt.ifBlank { "API-Sales" }) }
     var paymentMethod by remember { mutableStateOf("Tunai") }
     var paymentExpanded by remember { mutableStateOf(false) }
 
     var showOptionalFields by remember { mutableStateOf(false) }
     var noTrx by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var apiKeyInput by remember(currentApiKey) { mutableStateOf(currentApiKey) }
-    var apiKeyVisible by remember { mutableStateOf(false) }
+    var phone by remember { mutableStateOf("-") }
+    var address by remember { mutableStateOf("-") }
+    var notes by remember { mutableStateOf("-") }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var customCounter by remember { mutableIntStateOf(1) }
@@ -239,16 +233,16 @@ fun PosFormBottomSheet(
         val req = PosSaleRequest(
             namaToko = cleanToko,
             tanggal = cleanTanggal,
-            userAt = userAt.trim().ifEmpty { "API-Sales" },
+            userAt = userAt.trim().ifEmpty { defaultUserAt.ifBlank { "API-Sales" } },
             noTrx = noTrx.trim(),
-            phone = phone.trim(),
-            address = address.trim(),
+            phone = phone.trim().ifEmpty { "-" },
+            address = address.trim().ifEmpty { "-" },
             paymentMethod = paymentMethod,
-            notes = notes.trim(),
+            notes = notes.trim().ifEmpty { "-" },
             items = cartLines.map { it.toRequestItem() }
         )
 
-        onSubmit(req, apiKeyInput) { result ->
+        onSubmit(req) { result ->
             isSubmitting = false
             result.fold(
                 onSuccess = { (response, order) ->
@@ -256,9 +250,6 @@ fun PosFormBottomSheet(
                 },
                 onFailure = { err ->
                     errorMessage = err.message ?: "Gagal mengirim transaksi POS."
-                    if (err.message?.contains("401") == true || err.message?.contains("API Key", ignoreCase = true) == true) {
-                        showOptionalFields = true
-                    }
                 }
             )
         }
@@ -342,11 +333,25 @@ fun PosFormBottomSheet(
                         .weight(1.1f)
                         .testTag("pos_tanggal_input")
                 )
+                val isCashierChanged = userAt.trim().isNotEmpty() && userAt.trim() != defaultUserAt.trim()
                 OutlinedTextField(
                     value = userAt,
                     onValueChange = { userAt = it },
                     label = { Text("Kasir / Sales") },
                     singleLine = true,
+                    trailingIcon = if (isCashierChanged) {
+                        {
+                            IconButton(
+                                onClick = { onSaveDefaultCashier(userAt) },
+                                modifier = Modifier.testTag("pos_save_default_cashier_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Save,
+                                    contentDescription = "Simpan Kasir / Sales ke Pengaturan"
+                                )
+                            }
+                        }
+                    } else null,
                     modifier = Modifier
                         .weight(0.9f)
                         .testTag("pos_user_at_input")
@@ -402,7 +407,7 @@ fun PosFormBottomSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Detail Opsional (No. TRX, HP, Alamat, Catatan, API Key)",
+                        text = "Detail Opsional (No. TRX, HP, Alamat, Catatan)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
@@ -466,33 +471,6 @@ fun PosFormBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("pos_notes_input")
-                    )
-                    OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
-                        label = { Text("API Key POS (X-API-KEY Opsional)") },
-                        placeholder = { Text("Isi jika server mengaktifkan SALES_API_KEY") },
-                        singleLine = true,
-                        visualTransformation = if (apiKeyVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                                Icon(
-                                    imageVector = if (apiKeyVisible) {
-                                        Icons.Outlined.VisibilityOff
-                                    } else {
-                                        Icons.Outlined.Visibility
-                                    },
-                                    contentDescription = if (apiKeyVisible) "Sembunyikan API Key" else "Tampilkan API Key"
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("pos_api_key_input")
                     )
                 }
             }
