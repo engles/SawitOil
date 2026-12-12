@@ -251,30 +251,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _openNotificationsRequest.value = false
     }
 
-    fun updatePrintReportTitle(rawTitle: String) {
-        val clean = rawTitle.trim().ifEmpty { ServerPreferences.DEFAULT_PRINT_TITLE }
-        _printReportTitle.value = clean
+    fun updateReceiptSettings(rawTitle: String, rawHeader: String, rawFooter: String) {
+        val cleanTitle = rawTitle.trim().ifEmpty { ServerPreferences.DEFAULT_PRINT_TITLE }
+        val cleanHeader = rawHeader.trim().ifEmpty { ServerPreferences.DEFAULT_ORDER_HEADER }
+        val cleanFooter = rawFooter.trim().ifEmpty { ServerPreferences.DEFAULT_ORDER_FOOTER }
+        _printReportTitle.value = cleanTitle
+        _orderReceiptHeader.value = cleanHeader
+        _orderReceiptFooter.value = cleanFooter
         viewModelScope.launch {
-            preferences.savePrintReportTitle(clean)
-            _snackbarEvents.tryEmit("Judul nota cetak disimpan: $clean")
-        }
-    }
-
-    fun updateOrderReceiptHeader(rawHeader: String) {
-        val clean = rawHeader.trim().ifEmpty { ServerPreferences.DEFAULT_ORDER_HEADER }
-        _orderReceiptHeader.value = clean
-        viewModelScope.launch {
-            preferences.saveOrderReceiptHeader(clean)
-            _snackbarEvents.tryEmit("Header nota order disimpan")
-        }
-    }
-
-    fun updateOrderReceiptFooter(rawFooter: String) {
-        val clean = rawFooter.trim().ifEmpty { ServerPreferences.DEFAULT_ORDER_FOOTER }
-        _orderReceiptFooter.value = clean
-        viewModelScope.launch {
-            preferences.saveOrderReceiptFooter(clean)
-            _snackbarEvents.tryEmit("Footer nota order disimpan")
+            preferences.saveReceiptSettings(
+                title = cleanTitle,
+                header = cleanHeader,
+                footer = cleanFooter
+            )
+            _snackbarEvents.tryEmit("Pengaturan judul, header, dan footer nota disimpan")
         }
     }
 

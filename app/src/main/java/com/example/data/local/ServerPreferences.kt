@@ -73,6 +73,17 @@ class ServerPreferences(private val context: Context) {
         }
     }
 
+    suspend fun saveReceiptSettings(title: String, header: String, footer: String) {
+        val cleanTitle = title.trim().ifEmpty { DEFAULT_PRINT_TITLE }
+        val cleanHeader = header.trim().ifEmpty { DEFAULT_ORDER_HEADER }
+        val cleanFooter = footer.trim().ifEmpty { DEFAULT_ORDER_FOOTER }
+        context.serverDataStore.edit { prefs ->
+            prefs[printReportTitleKey] = cleanTitle
+            prefs[orderReceiptHeaderKey] = cleanHeader
+            prefs[orderReceiptFooterKey] = cleanFooter
+        }
+    }
+
     suspend fun savePrintReportTitle(title: String) {
         val clean = title.trim().ifEmpty { DEFAULT_PRINT_TITLE }
         context.serverDataStore.edit { prefs ->
