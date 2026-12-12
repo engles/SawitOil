@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Visibility
@@ -104,6 +105,7 @@ import com.example.data.model.Order
 import com.example.service.OrderMonitorService
 import com.example.service.OrderNotificationWorker
 import com.example.ui.components.OrderFormBottomSheet
+import com.example.ui.components.PosFormBottomSheet
 import com.example.ui.components.Receipt58mmPreviewDialog
 import com.example.ui.screens.IncomingOrdersScreen
 import com.example.ui.screens.OrderReportScreen
@@ -165,6 +167,7 @@ fun SawitNiagaApp(
     val context = LocalContext.current
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val baseUrl by viewModel.baseUrl.collectAsStateWithLifecycle()
+    val salesApiKey by viewModel.salesApiKey.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val productsState by viewModel.productsState.collectAsStateWithLifecycle()
     val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
@@ -183,6 +186,7 @@ fun SawitNiagaApp(
     var showLoginDialog by remember { mutableStateOf(false) }
     var showOptionMenu by remember { mutableStateOf(false) }
     var showOrderFormSheet by remember { mutableStateOf(false) }
+    var showPosFormSheet by remember { mutableStateOf(false) }
     var menuReceiptOrder by remember { mutableStateOf<Order?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -322,6 +326,32 @@ fun SawitNiagaApp(
                                     expanded = showOptionMenu,
                                     onDismissRequest = { showOptionMenu = false }
                                 ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text("Form POS")
+                                                Text(
+                                                    text = "Transaksi langsung selesai",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.PointOfSale,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            if (productsState.products.isEmpty()) {
+                                                viewModel.loadProducts(silent = true)
+                                            }
+                                            showPosFormSheet = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_form_pos")
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Form Order") },
                                         leadingIcon = {
@@ -481,7 +511,15 @@ fun SawitNiagaApp(
                             .widthIn(max = 840.dp)
                     ) {
                         when (activeTab) {
-                            AdminTab.ORDERS -> IncomingOrdersScreen(viewModel = viewModel)
+                            AdminTab.ORDERS -> IncomingOrdersScreen(
+                                viewModel = viewModel,
+                                onOpenPosForm = {
+                                    if (productsState.products.isEmpty()) {
+                                        viewModel.loadProducts(silent = true)
+                                    }
+                                    showPosFormSheet = true
+                                }
+                            )
                             AdminTab.REPORTS -> OrderReportScreen(viewModel = viewModel)
                             AdminTab.SETORAN -> SetoranScreen(viewModel = viewModel)
                             AdminTab.PRODUCTS -> ProductsScreen(viewModel = viewModel)
@@ -509,9 +547,10 @@ fun SawitNiagaApp(
     if (showServerDialog) {
         ServerConfigDialog(
             currentUrl = baseUrl,
+            currentSalesApiKey = salesApiKey,
             onDismiss = { showServerDialog = false },
-            onSave = { newUrl ->
-                viewModel.updateServerUrl(newUrl)
+            onSave = { newUrl, newApiKey ->
+                viewModel.updateServerUrl(newUrl, newApiKey)
                 showServerDialog = false
             }
         )
@@ -570,6 +609,26 @@ fun SawitNiagaApp(
                 viewModel.createOrder(draftOrder) { createdOrder ->
                     menuReceiptOrder = createdOrder
                 }
+            }
+        )
+    }
+
+    if (showPosFormSheet) {
+        PosFormBottomSheet(
+            products = productsState.products,
+            defaultUserAt = adminUsername ?: "API-Sales",
+            currentApiKey = salesApiKey,
+            onDismiss = { showPosFormSheet = false },
+            onSubmit = { req, overrideKey, onResult ->
+                viewModel.submitPosSale(
+                    request = req,
+                    overrideApiKey = overrideKey,
+                    onResult = onResult
+                )
+            },
+            onSuccess = { _, receiptOrder ->
+                showPosFormSheet = false
+                menuReceiptOrder = receiptOrder
             }
         )
     }
@@ -724,25 +783,60 @@ private fun NotificationsBottomSheet(
 @Composable
 private fun ServerConfigDialog(
     currentUrl: String,
+    currentSalesApiKey: String,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit
+    onSave: (url: String, salesApiKey: String) -> Unit
 ) {
     var urlInput by remember(currentUrl) { mutableStateOf(currentUrl) }
+    var apiKeyInput by remember(currentSalesApiKey) { mutableStateOf(currentSalesApiKey) }
+    var apiKeyVisible by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.server_dialog_title)) },
         text = {
-            OutlinedTextField(
-                value = urlInput,
-                onValueChange = { urlInput = it },
-                label = { Text(stringResource(R.string.server_url_label)) },
-                placeholder = { Text(stringResource(R.string.server_url_hint)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("server_url_input")
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    label = { Text(stringResource(R.string.server_url_label)) },
+                    placeholder = { Text(stringResource(R.string.server_url_hint)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("server_url_input")
+                )
+                OutlinedTextField(
+                    value = apiKeyInput,
+                    onValueChange = { apiKeyInput = it },
+                    label = { Text("API Key POS (X-API-KEY Opsional)") },
+                    placeholder = { Text("Kosongkan jika SALES_API_KEY tidak aktif") },
+                    singleLine = true,
+                    visualTransformation = if (apiKeyVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                            Icon(
+                                imageVector = if (apiKeyVisible) {
+                                    Icons.Outlined.VisibilityOff
+                                } else {
+                                    Icons.Outlined.Visibility
+                                },
+                                contentDescription = if (apiKeyVisible) "Sembunyikan API Key" else "Tampilkan API Key"
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("server_sales_api_key_input")
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
@@ -751,7 +845,7 @@ private fun ServerConfigDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(urlInput) },
+                onClick = { onSave(urlInput, apiKeyInput) },
                 modifier = Modifier.testTag("save_server_url_button")
             ) {
                 Text(stringResource(R.string.action_save))

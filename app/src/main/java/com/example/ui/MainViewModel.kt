@@ -9,6 +9,8 @@ import com.example.data.model.Order
 import com.example.data.model.OrderItem
 import com.example.data.model.OrderReport
 import com.example.data.model.PaymentBreakdown
+import com.example.data.model.PosSaleRequest
+import com.example.data.model.PosSaleResponse
 import com.example.data.model.Product
 import com.example.data.model.Setoran
 import com.example.data.remote.SawitApiService
@@ -94,6 +96,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _baseUrl = MutableStateFlow(SawitApiService.DEFAULT_BASE_URL)
     val baseUrl: StateFlow<String> = _baseUrl.asStateFlow()
+
+    private val _salesApiKey = MutableStateFlow("")
+    val salesApiKey: StateFlow<String> = _salesApiKey.asStateFlow()
 
     private val _notifications = MutableStateFlow<List<AppNotification>>(emptyList())
     val notifications: StateFlow<List<AppNotification>> = _notifications.asStateFlow()
@@ -191,6 +196,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _baseUrl.value = savedUrl
             api.updateBaseUrl(savedUrl)
 
+            val savedSalesApiKey = preferences.salesApiKeyFlow.first()
+            _salesApiKey.value = savedSalesApiKey
+
             OrderNotificationWorker.schedule(getApplication())
             if (savedMonitor && NotificationHelper.hasNotificationPermission(getApplication())) {
                 OrderMonitorService.start(getApplication())
@@ -278,20 +286,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateServerUrl(rawUrl: String) {
+    fun updateServerUrl(rawUrl: String, rawSalesApiKey: String = _salesApiKey.value) {
         viewModelScope.launch {
             val clean = SawitApiService.sanitizeUrl(rawUrl)
+            val cleanKey = rawSalesApiKey.trim()
             preferences.saveBaseUrl(clean)
+            preferences.saveSalesApiKey(cleanKey)
             preferences.resetLastNotifiedId()
             api.updateBaseUrl(clean)
             _baseUrl.value = clean
+            _salesApiKey.value = cleanKey
             lastSeenNotifId = 0
             pollNotifications(initial = true)
             loadOrders()
             loadReports()
             loadSetoran()
             loadProducts()
-            _snackbarEvents.tryEmit("Alamat server disimpan: $clean")
+            _snackbarEvents.tryEmit("Pengaturan server disimpan: $clean")
         }
     }
 
@@ -426,6 +437,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onSuccess(resolved)
             } catch (e: Exception) {
                 _snackbarEvents.tryEmit(e.message ?: "Gagal menyimpan order")
+            }
+        }
+    }
+
+    fun submitPosSale(
+        request: PosSaleRequest,
+        overrideApiKey: String? = null,
+        onResult: (Result<Pair<PosSaleResponse, Order>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val cleanOverride = overrideApiKey?.trim()
+                val effectiveKey = if (!cleanOverride.isNullOrEmpty()) {
+                    if (cleanOverride != _salesApiKey.value) {
+                        preferences.saveSalesApiKey(cleanOverride)
+                        _salesApiKey.value = cleanOverride
+                    }
+                    cleanOverride
+                } else {
+                    _salesApiKey.value
+                }
+
+                val response = api.addPosSale(request, effectiveKey)
+                val productsBySku = _productsState.value.products
+                    .filter { it.sku.isNotBlank() }
+                    .associateBy { it.sku.trim().uppercase() }
+                val productsByName = _productsState.value.products
+                    .associateBy { it.name.trim().lowercase() }
+
+                val orderItems = response.items.mapIndexed { idx, respItem ->
+                    val matchedProduct = productsBySku[respItem.kodeBarang.trim().uppercase()]
+                        ?: productsByName[respItem.namaBarang.trim().lowercase()]
+                    val litersUnit = matchedProduct?.liters ?: 1.0
+                    val buyUnit = matchedProduct?.buyPrice?.takeIf { it > 0 } ?: respItem.hargaJualStandard
+                    val displayName = if (matchedProduct != null) {
+                        "${matchedProduct.name} (${matchedProduct.variant})"
+                    } else {
+                        respItem.namaBarang
+                    }
+                    OrderItem(
+                        id = respItem.saleId.takeIf { it > 0 } ?: (idx + 1),
+                        productId = matchedProduct?.id ?: 0,
+                        productName = displayName,
+                        qty = respItem.qty,
+                        unitPrice = respItem.hargaJualLapangan,
+                        unitBuyPrice = buyUnit,
+                        litersPerUnit = litersUnit,
+                        subtotal = respItem.hargaLapangan,
+                        buySubtotal = buyUnit * respItem.qty
+                    )
+                }
+
+                val totalLiters = orderItems.sumOf { it.qty * it.litersPerUnit }
+                val totalBuyAmount = orderItems.sumOf { it.buySubtotal }
+                val receiptOrder = Order(
+                    id = response.orderId,
+                    orderCode = response.noTrx,
+                    customerName = request.namaToko.trim(),
+                    storeName = request.namaToko.trim(),
+                    phone = request.phone.trim().ifEmpty { "-" },
+                    address = request.address.trim().ifEmpty { "POS Rest API" },
+                    paymentMethod = request.paymentMethod.trim().ifEmpty { "Tunai" },
+                    notes = request.notes.trim().ifEmpty { "POS (${request.userAt.trim().ifEmpty { "API-Sales" }})" },
+                    totalLiters = totalLiters,
+                    totalAmount = response.totalHargaLapangan,
+                    totalBuyAmount = totalBuyAmount,
+                    status = response.orderStatus.ifBlank { "selesai" },
+                    createdAt = request.tanggal.trim().ifEmpty { Formatters.todayIsoDate() } + "T" +
+                        Formatters.nowUtcTimestamp().substringAfter("T"),
+                    items = orderItems
+                )
+
+                _snackbarEvents.tryEmit(
+                    response.message.ifBlank { "Transaksi ${response.noTrx} berhasil disimpan" }
+                )
+                loadOrders(silent = true)
+                loadReports(silent = true)
+                loadSetoran(silent = true)
+                loadProducts(silent = true)
+                onResult(Result.success(response to receiptOrder))
+            } catch (e: Exception) {
+                onResult(Result.failure(e))
             }
         }
     }

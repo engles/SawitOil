@@ -5,6 +5,9 @@ import com.example.data.model.AppNotification
 import com.example.data.model.Order
 import com.example.data.model.OrderItem
 import com.example.data.model.OrderReport
+import com.example.data.model.PosPriceMode
+import com.example.data.model.PosSaleRequest
+import com.example.data.model.PosSaleResponse
 import com.example.data.model.Product
 import com.example.data.model.Setoran
 import kotlinx.coroutines.Dispatchers
@@ -422,6 +425,84 @@ class SawitApiService(
             .patch("{}".toRequestBody(jsonMediaType))
             .build()
         client.newCall(req).execute().close()
+    }
+
+    suspend fun addPosSale(
+        request: PosSaleRequest,
+        apiKey: String = ""
+    ): PosSaleResponse = withContext(Dispatchers.IO) {
+        val itemsArray = JSONArray().apply {
+            request.items.forEach { item ->
+                val obj = JSONObject()
+                    .put("qty", item.qty)
+                    .put("harga_jual_standard", item.hargaJualStandard)
+                if (item.kodeBarang.isNotBlank()) {
+                    obj.put("kode_barang", item.kodeBarang.trim().uppercase())
+                }
+                if (item.namaBarang.isNotBlank()) {
+                    obj.put("nama_barang", item.namaBarang.trim())
+                }
+                if (item.feePerUnit != null) {
+                    obj.put("fee_per_unit", item.feePerUnit)
+                }
+                when (item.priceMode) {
+                    PosPriceMode.PER_UNIT -> obj.put("harga_jual_lapangan", item.lapanganInputValue)
+                    PosPriceMode.TOTAL_ITEM -> obj.put("harga_lapangan_total", item.lapanganInputValue)
+                }
+                put(obj)
+            }
+        }
+
+        val payload = JSONObject()
+            .put("nama_toko", request.namaToko.trim())
+            .put("user_at", request.userAt.trim().ifEmpty { "API-Sales" })
+            .put("payment_method", request.paymentMethod.trim().ifEmpty { "Tunai" })
+            .put("items", itemsArray)
+
+        if (request.tanggal.isNotBlank()) {
+            payload.put("tanggal", request.tanggal.trim())
+        }
+        if (request.noTrx.isNotBlank()) {
+            payload.put("no_trx", request.noTrx.trim())
+        }
+        if (request.phone.isNotBlank()) {
+            payload.put("phone", request.phone.trim())
+        }
+        if (request.address.isNotBlank()) {
+            payload.put("address", request.address.trim())
+        }
+        if (request.notes.isNotBlank()) {
+            payload.put("notes", request.notes.trim())
+        }
+
+        val reqBuilder = Request.Builder()
+            .url("$baseUrl/api/sales/add")
+            .post(payload.toString().toRequestBody(jsonMediaType))
+
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isNotEmpty()) {
+            reqBuilder.addHeader("X-API-KEY", cleanKey)
+        }
+
+        client.newCall(reqBuilder.build()).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            val parsedObj = runCatching { JSONObject(body) }.getOrNull()
+            if (res.code != 201 && !res.isSuccessful) {
+                val serverMessage = parsedObj?.optString("message")?.takeIf { it.isNotBlank() }
+                throw IllegalStateException(
+                    serverMessage ?: "Gagal menyimpan transaksi POS (${res.code})"
+                )
+            }
+            if (parsedObj == null) {
+                throw IllegalStateException("Respons server POS tidak valid")
+            }
+            if (parsedObj.optString("status") == "error") {
+                throw IllegalStateException(
+                    parsedObj.optString("message").ifBlank { "Gagal menyimpan transaksi POS" }
+                )
+            }
+            PosSaleResponse.fromJson(parsedObj)
+        }
     }
 
     companion object {

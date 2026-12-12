@@ -224,3 +224,109 @@ data class AppNotification(
         }
     }
 }
+
+enum class PosPriceMode {
+    PER_UNIT,
+    TOTAL_ITEM
+}
+
+data class PosSaleItemRequest(
+    val kodeBarang: String,
+    val namaBarang: String,
+    val qty: Int,
+    val hargaJualStandard: Int,
+    val feePerUnit: Int? = null,
+    val priceMode: PosPriceMode = PosPriceMode.PER_UNIT,
+    val lapanganInputValue: Int
+) {
+    val totalStandard: Int
+        get() = hargaJualStandard * qty
+
+    val totalLapangan: Int
+        get() = when (priceMode) {
+            PosPriceMode.PER_UNIT -> lapanganInputValue * qty
+            PosPriceMode.TOTAL_ITEM -> lapanganInputValue
+        }
+
+    val unitLapangan: Int
+        get() = when {
+            qty <= 0 -> 0
+            priceMode == PosPriceMode.PER_UNIT -> lapanganInputValue
+            else -> kotlin.math.round(lapanganInputValue.toDouble() / qty).toInt()
+        }
+
+    val selisih: Int
+        get() = totalLapangan - totalStandard
+}
+
+data class PosSaleRequest(
+    val namaToko: String,
+    val tanggal: String,
+    val userAt: String,
+    val noTrx: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val paymentMethod: String = "Tunai",
+    val notes: String = "",
+    val items: List<PosSaleItemRequest>
+)
+
+data class PosSaleResponseItem(
+    val saleId: Int,
+    val kodeBarang: String,
+    val namaBarang: String,
+    val qty: Int,
+    val hargaJualStandard: Int,
+    val hargaJualLapangan: Int,
+    val hargaLapangan: Int,
+    val hargaJualTotal: Int,
+    val selisih: Int,
+    val feeBase: Int,
+    val feeNet: Int
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PosSaleResponseItem = PosSaleResponseItem(
+            saleId = json.optInt("sale_id", 0),
+            kodeBarang = json.optString("kode_barang", ""),
+            namaBarang = json.optString("nama_barang", ""),
+            qty = json.optInt("qty", 0),
+            hargaJualStandard = json.optInt("harga_jual_standard", 0),
+            hargaJualLapangan = json.optInt("harga_jual_lapangan", 0),
+            hargaLapangan = json.optInt("harga_lapangan", 0),
+            hargaJualTotal = json.optInt("harga_jual_total", 0),
+            selisih = json.optInt("selisih", 0),
+            feeBase = json.optInt("fee_base", 0),
+            feeNet = json.optInt("fee_net", 0)
+        )
+    }
+}
+
+data class PosSaleResponse(
+    val status: String,
+    val message: String,
+    val noTrx: String,
+    val orderId: Int,
+    val orderStatus: String,
+    val totalHargaLapangan: Int,
+    val items: List<PosSaleResponseItem>
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PosSaleResponse {
+            val rawItems = json.optJSONArray("items") ?: JSONArray()
+            val parsedItems = buildList {
+                for (i in 0 until rawItems.length()) {
+                    rawItems.optJSONObject(i)?.let { add(PosSaleResponseItem.fromJson(it)) }
+                }
+            }
+            return PosSaleResponse(
+                status = json.optString("status", "success"),
+                message = json.optString("message", ""),
+                noTrx = json.optString("no_trx", ""),
+                orderId = json.optInt("order_id", 0),
+                orderStatus = json.optString("order_status", "selesai"),
+                totalHargaLapangan = json.optInt("total_harga_lapangan", 0),
+                items = parsedItems
+            )
+        }
+    }
+}
