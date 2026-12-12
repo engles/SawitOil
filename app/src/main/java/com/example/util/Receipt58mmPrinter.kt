@@ -45,6 +45,8 @@ data class ReceiptLine(
 object Receipt58mmPrinter {
     // 58mm thermal paper width: 58mm ≈ 164pt (8pt left/right margin -> 148pt printable width)
     const val DEFAULT_REPORT_TITLE = "SAWITNIAGA"
+    const val DEFAULT_ORDER_HEADER = "Nota Order Minyak Goreng"
+    const val DEFAULT_ORDER_FOOTER = "Terima kasih atas pesanan Anda"
     private const val PAPER_WIDTH_MM_MILS = 2278
     private const val PAPER_WIDTH_PTS = 164
     private const val COLS_58MM = 32
@@ -54,16 +56,22 @@ object Receipt58mmPrinter {
 
     fun buildReceiptLines(
         order: Order,
-        reportTitle: String = DEFAULT_REPORT_TITLE
+        reportTitle: String = DEFAULT_REPORT_TITLE,
+        orderHeader: String = DEFAULT_ORDER_HEADER,
+        orderFooter: String = DEFAULT_ORDER_FOOTER
     ): List<ReceiptLine> {
         val divider = "-".repeat(COLS_58MM)
         val doubleDivider = "- ".repeat(COLS_58MM / 2)
         val dateTime = Formatters.formatOrderDateTime(order.createdAt).ifBlank { "-" }
         val resolvedTitle = reportTitle.trim().ifEmpty { DEFAULT_REPORT_TITLE }
+        val resolvedHeader = orderHeader.trim().ifEmpty { DEFAULT_ORDER_HEADER }
+        val resolvedFooter = orderFooter.trim().ifEmpty { DEFAULT_ORDER_FOOTER }
 
         return buildList {
             add(ReceiptLine(resolvedTitle, bold = true, large = true, align = ReceiptAlign.CENTER))
-            add(ReceiptLine("Nota Order Minyak Goreng", align = ReceiptAlign.CENTER))
+            wrapText(resolvedHeader).forEach { line ->
+                add(ReceiptLine(line, align = ReceiptAlign.CENTER))
+            }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
             add(
                 ReceiptLine(
@@ -158,7 +166,9 @@ object Receipt58mmPrinter {
                 wrapText("Catatan: ${order.notes}").forEach { add(ReceiptLine(it)) }
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
-            add(ReceiptLine("Terima kasih atas pesanan Anda", align = ReceiptAlign.CENTER))
+            wrapText(resolvedFooter).forEach { line ->
+                add(ReceiptLine(line, align = ReceiptAlign.CENTER))
+            }
             add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
         }
     }
@@ -483,8 +493,10 @@ object Receipt58mmPrinter {
 
     fun buildPlainTextReceipt(
         order: Order,
-        reportTitle: String = DEFAULT_REPORT_TITLE
-    ): String = buildPlainTextLines(buildReceiptLines(order, reportTitle))
+        reportTitle: String = DEFAULT_REPORT_TITLE,
+        orderHeader: String = DEFAULT_ORDER_HEADER,
+        orderFooter: String = DEFAULT_ORDER_FOOTER
+    ): String = buildPlainTextLines(buildReceiptLines(order, reportTitle, orderHeader, orderFooter))
 
     fun buildPlainTextLines(lines: List<ReceiptLine>): String {
         return lines.joinToString(separator = "\n") { line ->
@@ -500,9 +512,11 @@ object Receipt58mmPrinter {
     fun printOrderReceipt58mm(
         context: Context,
         order: Order,
-        reportTitle: String = DEFAULT_REPORT_TITLE
+        reportTitle: String = DEFAULT_REPORT_TITLE,
+        orderHeader: String = DEFAULT_ORDER_HEADER,
+        orderFooter: String = DEFAULT_ORDER_FOOTER
     ) {
-        val lines = buildReceiptLines(order, reportTitle)
+        val lines = buildReceiptLines(order, reportTitle, orderHeader, orderFooter)
         printLines58mm(context, lines, "Nota_${order.orderCode}_58mm")
     }
 
@@ -541,9 +555,15 @@ object Receipt58mmPrinter {
     fun shareOrderReceiptText(
         context: Context,
         order: Order,
-        reportTitle: String = DEFAULT_REPORT_TITLE
+        reportTitle: String = DEFAULT_REPORT_TITLE,
+        orderHeader: String = DEFAULT_ORDER_HEADER,
+        orderFooter: String = DEFAULT_ORDER_FOOTER
     ) {
-        shareLinesText(context, buildReceiptLines(order, reportTitle), "Nota ${order.orderCode}")
+        shareLinesText(
+            context,
+            buildReceiptLines(order, reportTitle, orderHeader, orderFooter),
+            "Nota ${order.orderCode}"
+        )
     }
 
     fun shareLinesText(

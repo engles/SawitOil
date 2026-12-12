@@ -125,6 +125,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _printReportTitle = MutableStateFlow(ServerPreferences.DEFAULT_PRINT_TITLE)
     val printReportTitle: StateFlow<String> = _printReportTitle.asStateFlow()
 
+    private val _orderReceiptHeader = MutableStateFlow(ServerPreferences.DEFAULT_ORDER_HEADER)
+    val orderReceiptHeader: StateFlow<String> = _orderReceiptHeader.asStateFlow()
+
+    private val _orderReceiptFooter = MutableStateFlow(ServerPreferences.DEFAULT_ORDER_FOOTER)
+    val orderReceiptFooter: StateFlow<String> = _orderReceiptFooter.asStateFlow()
+
     private val _isRealtimeMonitorEnabled = MutableStateFlow(true)
     val isRealtimeMonitorEnabled: StateFlow<Boolean> = _isRealtimeMonitorEnabled.asStateFlow()
 
@@ -168,6 +174,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val savedTitle = preferences.printReportTitleFlow.first()
             _printReportTitle.value = savedTitle
+
+            val savedOrderHeader = preferences.orderReceiptHeaderFlow.first()
+            _orderReceiptHeader.value = savedOrderHeader
+
+            val savedOrderFooter = preferences.orderReceiptFooterFlow.first()
+            _orderReceiptFooter.value = savedOrderFooter
 
             locallyReadNotifIds = preferences.readNotificationIdsFlow.first()
             lastSeenNotifId = preferences.lastNotifiedIdFlow.first()
@@ -245,6 +257,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             preferences.savePrintReportTitle(clean)
             _snackbarEvents.tryEmit("Judul nota cetak disimpan: $clean")
+        }
+    }
+
+    fun updateOrderReceiptHeader(rawHeader: String) {
+        val clean = rawHeader.trim().ifEmpty { ServerPreferences.DEFAULT_ORDER_HEADER }
+        _orderReceiptHeader.value = clean
+        viewModelScope.launch {
+            preferences.saveOrderReceiptHeader(clean)
+            _snackbarEvents.tryEmit("Header nota order disimpan")
+        }
+    }
+
+    fun updateOrderReceiptFooter(rawFooter: String) {
+        val clean = rawFooter.trim().ifEmpty { ServerPreferences.DEFAULT_ORDER_FOOTER }
+        _orderReceiptFooter.value = clean
+        viewModelScope.launch {
+            preferences.saveOrderReceiptFooter(clean)
+            _snackbarEvents.tryEmit("Footer nota order disimpan")
         }
     }
 
@@ -498,18 +528,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val (report, allOrders, products) = coroutineScope {
                     val ordersDeferred = async { api.fetchOrders("semua") }
+                    val setoranDeferred = async { api.fetchSetoran() }
                     val productsDeferred = async {
                         runCatching { api.fetchProducts() }.getOrElse { _productsState.value.products }
                     }
                     if (startIso != null && endIso != null) {
-                        val setoranDeferred = async { api.fetchSetoran() }
                         val orders = ordersDeferred.await()
                         val setoranList = setoranDeferred.await()
                         val built = buildDateFilteredReport(orders, setoranList, startIso, endIso)
                         Triple(built, orders, productsDeferred.await())
                     } else {
                         val reportDeferred = async { api.fetchReports(period) }
-                        Triple(reportDeferred.await(), ordersDeferred.await(), productsDeferred.await())
+                        val baseReport = reportDeferred.await()
+                        val setoranList = setoranDeferred.await()
+                        val filteredSetoran = if (period == "semua") {
+                            setoranList
+                        } else {
+                            setoranList.filter { s ->
+                                matchesPeriodDate(setoranDateIso(s), period, null, null)
+                            }
+                        }
+                        val verifiedAmount = filteredSetoran
+                            .filter { it.status == "terverifikasi" }
+                            .sumOf { it.amount }
+                        val pendingAmount = filteredSetoran
+                            .filter { it.status != "terverifikasi" }
+                            .sumOf { it.amount }
+                        val syncedReport = baseReport.copy(
+                            totalSetoranVerified = verifiedAmount,
+                            totalSetoranPending = pendingAmount,
+                            belumDisetor = maxOf(0, baseReport.completedBuyAmount - verifiedAmount)
+                        )
+                        Triple(syncedReport, ordersDeferred.await(), productsDeferred.await())
                     }
                 }
                 val shippedVariants = buildShippedVariantSummaries(
@@ -616,9 +666,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val completedOrders = ordersInRange.filter { it.status == "selesai" }
 
         val setoranInRange = allSetoran.filter { s ->
-            val dateStr = s.depositDate.trim().take(10).takeIf {
-                Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
-            } ?: Formatters.orderDateIsoUtc7(s.createdAt)
+            val dateStr = setoranDateIso(s)
             dateStr != null && dateStr in startIso..endIso
         }
 

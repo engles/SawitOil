@@ -19,6 +19,8 @@ class ServerPreferences(private val context: Context) {
     private val baseUrlKey = stringPreferencesKey("flask_base_url")
     private val darkModeKey = booleanPreferencesKey("dark_mode_enabled")
     private val printReportTitleKey = stringPreferencesKey("print_report_title")
+    private val orderReceiptHeaderKey = stringPreferencesKey("order_receipt_header")
+    private val orderReceiptFooterKey = stringPreferencesKey("order_receipt_footer")
     private val lastNotifiedIdKey = intPreferencesKey("last_notified_id")
     private val readNotificationIdsKey = stringSetPreferencesKey("read_notification_ids")
     private val realtimeMonitorKey = booleanPreferencesKey("realtime_bg_monitor_enabled")
@@ -33,6 +35,14 @@ class ServerPreferences(private val context: Context) {
 
     val printReportTitleFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
         prefs[printReportTitleKey]?.takeIf { it.isNotBlank() } ?: DEFAULT_PRINT_TITLE
+    }
+
+    val orderReceiptHeaderFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
+        prefs[orderReceiptHeaderKey]?.takeIf { it.isNotBlank() } ?: DEFAULT_ORDER_HEADER
+    }
+
+    val orderReceiptFooterFlow: Flow<String> = context.serverDataStore.data.map { prefs ->
+        prefs[orderReceiptFooterKey]?.takeIf { it.isNotBlank() } ?: DEFAULT_ORDER_FOOTER
     }
 
     val lastNotifiedIdFlow: Flow<Int> = context.serverDataStore.data.map { prefs ->
@@ -70,6 +80,20 @@ class ServerPreferences(private val context: Context) {
         }
     }
 
+    suspend fun saveOrderReceiptHeader(header: String) {
+        val clean = header.trim().ifEmpty { DEFAULT_ORDER_HEADER }
+        context.serverDataStore.edit { prefs ->
+            prefs[orderReceiptHeaderKey] = clean
+        }
+    }
+
+    suspend fun saveOrderReceiptFooter(footer: String) {
+        val clean = footer.trim().ifEmpty { DEFAULT_ORDER_FOOTER }
+        context.serverDataStore.edit { prefs ->
+            prefs[orderReceiptFooterKey] = clean
+        }
+    }
+
     suspend fun saveLastNotifiedId(id: Int) {
         context.serverDataStore.edit { prefs ->
             val current = prefs[lastNotifiedIdKey] ?: 0
@@ -102,5 +126,7 @@ class ServerPreferences(private val context: Context) {
 
     companion object {
         const val DEFAULT_PRINT_TITLE = "SAWITNIAGA"
+        const val DEFAULT_ORDER_HEADER = "Nota Order Minyak Goreng"
+        const val DEFAULT_ORDER_FOOTER = "Terima kasih atas pesanan Anda"
     }
 }

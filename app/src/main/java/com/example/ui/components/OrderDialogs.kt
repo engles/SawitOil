@@ -405,12 +405,14 @@ fun OrderFormBottomSheet(
 fun Receipt58mmPreviewDialog(
     order: Order,
     reportTitle: String = Receipt58mmPrinter.DEFAULT_REPORT_TITLE,
+    orderHeader: String = Receipt58mmPrinter.DEFAULT_ORDER_HEADER,
+    orderFooter: String = Receipt58mmPrinter.DEFAULT_ORDER_FOOTER,
     onDismiss: () -> Unit,
     onPrint58mm: () -> Unit,
     onShareText: () -> Unit
 ) {
-    val lines = remember(order, reportTitle) {
-        Receipt58mmPrinter.buildReceiptLines(order, reportTitle)
+    val lines = remember(order, reportTitle, orderHeader, orderFooter) {
+        Receipt58mmPrinter.buildReceiptLines(order, reportTitle, orderHeader, orderFooter)
     }
     ReceiptLinesPreviewDialog(
         lines = lines,

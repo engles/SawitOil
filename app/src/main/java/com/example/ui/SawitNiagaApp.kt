@@ -91,6 +91,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -168,6 +169,8 @@ fun SawitNiagaApp(
     val adminUsername by viewModel.adminUsername.collectAsStateWithLifecycle()
     val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
     val printReportTitle by viewModel.printReportTitle.collectAsStateWithLifecycle()
+    val orderReceiptHeader by viewModel.orderReceiptHeader.collectAsStateWithLifecycle()
+    val orderReceiptFooter by viewModel.orderReceiptFooter.collectAsStateWithLifecycle()
     val isRealtimeMonitorEnabled by viewModel.isRealtimeMonitorEnabled.collectAsStateWithLifecycle()
     val openNotificationsRequest by viewModel.openNotificationsRequest.collectAsStateWithLifecycle()
 
@@ -175,6 +178,8 @@ fun SawitNiagaApp(
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
     var showEditPrintTitleDialog by remember { mutableStateOf(false) }
+    var showEditOrderHeaderDialog by remember { mutableStateOf(false) }
+    var showEditOrderFooterDialog by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showOptionMenu by remember { mutableStateOf(false) }
     var showOrderFormSheet by remember { mutableStateOf(false) }
@@ -341,7 +346,9 @@ fun SawitNiagaApp(
                                                 Text(
                                                     text = printReportTitle,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         },
@@ -356,6 +363,56 @@ fun SawitNiagaApp(
                                             showEditPrintTitleDialog = true
                                         },
                                         modifier = Modifier.testTag("menu_item_edit_print_title")
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text("Edit Header Nota Order")
+                                                Text(
+                                                    text = orderReceiptHeader,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Edit,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            showEditOrderHeaderDialog = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_edit_order_header")
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text("Edit Footer Nota Order")
+                                                Text(
+                                                    text = orderReceiptFooter,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Edit,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showOptionMenu = false
+                                            showEditOrderFooterDialog = true
+                                        },
+                                        modifier = Modifier.testTag("menu_item_edit_order_footer")
                                     )
                                     DropdownMenuItem(
                                         text = {
@@ -511,12 +568,55 @@ fun SawitNiagaApp(
     }
 
     if (showEditPrintTitleDialog) {
-        EditPrintTitleDialog(
-            currentTitle = printReportTitle,
+        EditReceiptTextDialog(
+            dialogTitle = "Edit Judul Nota Cetak",
+            description = "Judul ini ditampilkan di bagian paling atas semua nota 58mm dan hasil cetak PDF. Kosongkan untuk kembali ke default (${Receipt58mmPrinter.DEFAULT_REPORT_TITLE}).",
+            fieldLabel = "Judul Nota",
+            defaultValue = Receipt58mmPrinter.DEFAULT_REPORT_TITLE,
+            currentValue = printReportTitle,
+            singleLine = true,
+            inputTag = "print_report_title_input",
+            saveTag = "save_print_report_title_button",
             onDismiss = { showEditPrintTitleDialog = false },
             onSave = { newTitle ->
                 viewModel.updatePrintReportTitle(newTitle)
                 showEditPrintTitleDialog = false
+            }
+        )
+    }
+
+    if (showEditOrderHeaderDialog) {
+        EditReceiptTextDialog(
+            dialogTitle = "Edit Header Nota Order",
+            description = "Header ini ditampilkan di bawah judul pada nota order 58mm. Kosongkan untuk kembali ke default (${Receipt58mmPrinter.DEFAULT_ORDER_HEADER}).",
+            fieldLabel = "Header Nota Order",
+            defaultValue = Receipt58mmPrinter.DEFAULT_ORDER_HEADER,
+            currentValue = orderReceiptHeader,
+            singleLine = false,
+            inputTag = "order_receipt_header_input",
+            saveTag = "save_order_receipt_header_button",
+            onDismiss = { showEditOrderHeaderDialog = false },
+            onSave = { newHeader ->
+                viewModel.updateOrderReceiptHeader(newHeader)
+                showEditOrderHeaderDialog = false
+            }
+        )
+    }
+
+    if (showEditOrderFooterDialog) {
+        EditReceiptTextDialog(
+            dialogTitle = "Edit Footer Nota Order",
+            description = "Footer ini ditampilkan di bagian bawah nota order 58mm. Kosongkan untuk kembali ke default (${Receipt58mmPrinter.DEFAULT_ORDER_FOOTER}).",
+            fieldLabel = "Footer Nota Order",
+            defaultValue = Receipt58mmPrinter.DEFAULT_ORDER_FOOTER,
+            currentValue = orderReceiptFooter,
+            singleLine = false,
+            inputTag = "order_receipt_footer_input",
+            saveTag = "save_order_receipt_footer_button",
+            onDismiss = { showEditOrderFooterDialog = false },
+            onSave = { newFooter ->
+                viewModel.updateOrderReceiptFooter(newFooter)
+                showEditOrderFooterDialog = false
             }
         )
     }
@@ -565,12 +665,26 @@ fun SawitNiagaApp(
         Receipt58mmPreviewDialog(
             order = order,
             reportTitle = printReportTitle,
+            orderHeader = orderReceiptHeader,
+            orderFooter = orderReceiptFooter,
             onDismiss = { menuReceiptOrder = null },
             onPrint58mm = {
-                Receipt58mmPrinter.printOrderReceipt58mm(context, order, printReportTitle)
+                Receipt58mmPrinter.printOrderReceipt58mm(
+                    context = context,
+                    order = order,
+                    reportTitle = printReportTitle,
+                    orderHeader = orderReceiptHeader,
+                    orderFooter = orderReceiptFooter
+                )
             },
             onShareText = {
-                Receipt58mmPrinter.shareOrderReceiptText(context, order, printReportTitle)
+                Receipt58mmPrinter.shareOrderReceiptText(
+                    context = context,
+                    order = order,
+                    reportTitle = printReportTitle,
+                    orderHeader = orderReceiptHeader,
+                    orderFooter = orderReceiptFooter
+                )
             }
         )
     }
@@ -734,33 +848,41 @@ private fun ServerConfigDialog(
 }
 
 @Composable
-private fun EditPrintTitleDialog(
-    currentTitle: String,
+private fun EditReceiptTextDialog(
+    dialogTitle: String,
+    description: String,
+    fieldLabel: String,
+    defaultValue: String,
+    currentValue: String,
+    singleLine: Boolean,
+    inputTag: String,
+    saveTag: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    var titleInput by remember(currentTitle) { mutableStateOf(currentTitle) }
+    var textInput by remember(currentValue) { mutableStateOf(currentValue) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Judul Nota Cetak") },
+        title = { Text(dialogTitle) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Judul ini akan ditampilkan di bagian atas nota 58mm dan hasil cetak PDF. Kosongkan untuk kembali ke default (${Receipt58mmPrinter.DEFAULT_REPORT_TITLE}).",
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = titleInput,
-                    onValueChange = { titleInput = it },
-                    label = { Text("Judul Nota") },
-                    placeholder = { Text(Receipt58mmPrinter.DEFAULT_REPORT_TITLE) },
-                    singleLine = true,
+                    value = textInput,
+                    onValueChange = { textInput = it },
+                    label = { Text(fieldLabel) },
+                    placeholder = { Text(defaultValue) },
+                    singleLine = singleLine,
+                    maxLines = if (singleLine) 1 else 3,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("print_report_title_input")
+                        .testTag(inputTag)
                 )
             }
         },
@@ -771,8 +893,8 @@ private fun EditPrintTitleDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(titleInput) },
-                modifier = Modifier.testTag("save_print_report_title_button")
+                onClick = { onSave(textInput) },
+                modifier = Modifier.testTag(saveTag)
             ) {
                 Text(stringResource(R.string.action_save))
             }

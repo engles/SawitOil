@@ -90,6 +90,8 @@ fun IncomingOrdersScreen(
     val state by viewModel.ordersState.collectAsStateWithLifecycle()
     val isAdminLoggedIn by viewModel.isAdminLoggedIn.collectAsStateWithLifecycle()
     val printReportTitle by viewModel.printReportTitle.collectAsStateWithLifecycle()
+    val orderReceiptHeader by viewModel.orderReceiptHeader.collectAsStateWithLifecycle()
+    val orderReceiptFooter by viewModel.orderReceiptFooter.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedOrder by remember { mutableStateOf<Order?>(null) }
     var receiptOrder by remember { mutableStateOf<Order?>(null) }
@@ -242,12 +244,26 @@ fun IncomingOrdersScreen(
         Receipt58mmPreviewDialog(
             order = order,
             reportTitle = printReportTitle,
+            orderHeader = orderReceiptHeader,
+            orderFooter = orderReceiptFooter,
             onDismiss = { receiptOrder = null },
             onPrint58mm = {
-                Receipt58mmPrinter.printOrderReceipt58mm(context, order, printReportTitle)
+                Receipt58mmPrinter.printOrderReceipt58mm(
+                    context = context,
+                    order = order,
+                    reportTitle = printReportTitle,
+                    orderHeader = orderReceiptHeader,
+                    orderFooter = orderReceiptFooter
+                )
             },
             onShareText = {
-                Receipt58mmPrinter.shareOrderReceiptText(context, order, printReportTitle)
+                Receipt58mmPrinter.shareOrderReceiptText(
+                    context = context,
+                    order = order,
+                    reportTitle = printReportTitle,
+                    orderHeader = orderReceiptHeader,
+                    orderFooter = orderReceiptFooter
+                )
             }
         )
     }
