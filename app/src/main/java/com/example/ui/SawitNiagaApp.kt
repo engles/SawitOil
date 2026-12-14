@@ -107,10 +107,10 @@ import com.example.data.model.Order
 import com.example.service.OrderMonitorService
 import com.example.service.OrderNotificationWorker
 import com.example.ui.components.OrderFormBottomSheet
-import com.example.ui.components.PosFormBottomSheet
 import com.example.ui.components.Receipt58mmPreviewDialog
 import com.example.ui.screens.IncomingOrdersScreen
 import com.example.ui.screens.OrderReportScreen
+import com.example.ui.screens.PosFormScreen
 import com.example.ui.screens.ProductsScreen
 import com.example.ui.screens.SetoranScreen
 import com.example.ui.theme.StatusDanger
@@ -234,7 +234,7 @@ fun SawitNiagaApp(
         }
     }
 
-    BackHandler(enabled = activeTab != AdminTab.ORDERS) {
+    BackHandler(enabled = activeTab != AdminTab.ORDERS && !showPosFormSheet) {
         viewModel.selectTab(AdminTab.ORDERS)
     }
 
@@ -654,10 +654,12 @@ fun SawitNiagaApp(
     }
 
     if (showPosFormSheet) {
-        PosFormBottomSheet(
+        PosFormScreen(
             products = productsState.products,
+            isProductsLoading = productsState.isLoading || productsState.isRefreshing,
             defaultUserAt = posCashierName,
             onSaveDefaultCashier = { viewModel.updatePosCashierName(it) },
+            onRefreshProducts = { viewModel.loadProducts(silent = false) },
             onDismiss = { showPosFormSheet = false },
             onSubmit = { req, onResult ->
                 viewModel.submitPosSale(

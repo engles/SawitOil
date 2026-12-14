@@ -23,4 +23,9 @@
     <string name="action_delete">Hapus</string>
     <string name="action_delete_all">Hapus Semua</string>
     <string name="action_edit">Edit</string>
+    <string name="pos_form_title">Form POS Penjualan</string>
+    <string name="pos_form_subtitle">Transaksi langsung tercatat selesai</string>
+    <string name="pos_close_desc">Tutup Form POS</string>
+    <string name="pos_catalog_title">Katalog Produk</string>
+    <string name="pos_catalog_open_label">Pilih Produk Katalog</string>
 </resources>
