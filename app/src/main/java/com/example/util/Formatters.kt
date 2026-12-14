@@ -45,6 +45,12 @@ object Formatters {
         }.format(Date())
     }
 
+    fun todayIsoDateTime(): String {
+        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
+            timeZone = utcPlus7TimeZone
+        }.format(Date())
+    }
+
     fun isoDateDaysAgoUtc7(daysAgo: Int): String {
         val cal = java.util.Calendar.getInstance(utcPlus7TimeZone).apply {
             add(java.util.Calendar.DAY_OF_YEAR, -daysAgo)

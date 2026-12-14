@@ -169,7 +169,7 @@ object Receipt58mmPrinter {
             wrapText(resolvedFooter).forEach { line ->
                 add(ReceiptLine(line, align = ReceiptAlign.CENTER))
             }
-            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDateTime()}", align = ReceiptAlign.CENTER))
         }
     }
 
@@ -241,7 +241,7 @@ object Receipt58mmPrinter {
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
             add(ReceiptLine("Bukti setoran sah", align = ReceiptAlign.CENTER))
-            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDateTime()}", align = ReceiptAlign.CENTER))
         }
     }
 
@@ -348,7 +348,7 @@ object Receipt58mmPrinter {
                     .forEach { add(ReceiptLine(it)) }
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
-            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDate()}", align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDateTime()}", align = ReceiptAlign.CENTER))
         }
     }
 
@@ -487,7 +487,7 @@ object Receipt58mmPrinter {
                 }
             }
             add(ReceiptLine(text = doubleDivider, isDoubleDivider = true))
-            add(ReceiptLine("Dicetak: ${Formatters.formatIsoDateIndonesian(Formatters.todayIsoDate())}", align = ReceiptAlign.CENTER))
+            add(ReceiptLine("Dicetak: ${Formatters.todayIsoDateTime()}", align = ReceiptAlign.CENTER))
         }
     }
 
