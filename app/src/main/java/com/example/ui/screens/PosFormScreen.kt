@@ -167,6 +167,7 @@ fun PosFormScreen(
     val cartLines = remember { mutableStateListOf<PosDraftLine>() }
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var savedBannerMessage by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = !showCatalogDialog && !showDatePicker && !isSubmitting) {
         onDismiss()
@@ -196,6 +197,7 @@ fun PosFormScreen(
             )
         }
         errorMessage = null
+        savedBannerMessage = null
     }
 
     fun decrementOrRemoveCatalogProduct(product: Product) {
@@ -229,6 +231,7 @@ fun PosFormScreen(
             )
         )
         errorMessage = null
+        savedBannerMessage = null
     }
 
     val totalQty = cartLines.sumOf { it.qty }
@@ -271,6 +274,7 @@ fun PosFormScreen(
         }
 
         errorMessage = null
+        savedBannerMessage = null
         isSubmitting = true
         val req = PosSaleRequest(
             namaToko = cleanToko,
@@ -288,10 +292,21 @@ fun PosFormScreen(
             isSubmitting = false
             result.fold(
                 onSuccess = { (response, order) ->
+                    namaToko = ""
+                    noTrx = ""
+                    phone = "-"
+                    address = "-"
+                    notes = "-"
+                    showOptionalFields = false
+                    cartLines.clear()
+                    errorMessage = null
+                    savedBannerMessage = response.message.ifBlank {
+                        "Transaksi ${response.noTrx} berhasil disimpan."
+                    }
                     onSuccess(response, order)
                 },
                 onFailure = { err ->
-                    errorMessage = err.message ?: "Gagal mengirim transaksi POS."
+                    errorMessage = err.message ?: "Gagal menyimpan transaksi POS."
                 }
             )
         }
@@ -389,6 +404,43 @@ fun PosFormScreen(
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (savedBannerMessage != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = StatusSelesai.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, StatusSelesai.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = savedBannerMessage ?: "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = StatusSelesai,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("pos_saved_message")
+                                        )
+                                        IconButton(
+                                            onClick = { savedBannerMessage = null },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "Tutup info tersimpan",
+                                                tint = StatusSelesai,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (errorMessage != null) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
@@ -456,10 +508,10 @@ fun PosFormScreen(
                                         color = MaterialTheme.colorScheme.onPrimary
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Mengirim Transaksi...")
+                                    Text("Menyimpan Transaksi...")
                                 } else {
                                     Text(
-                                        text = "Kirim Transaksi POS",
+                                        text = "Simpan Transaksi POS",
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -516,6 +568,7 @@ fun PosFormScreen(
                                 onValueChange = {
                                     namaToko = it
                                     errorMessage = null
+                                    savedBannerMessage = null
                                 },
                                 label = { Text("Nama Toko / Pelanggan *") },
                                 placeholder = { Text("Contoh: Toko Berkah") },

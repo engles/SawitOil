@@ -668,7 +668,6 @@ fun SawitNiagaApp(
                 )
             },
             onSuccess = { _, receiptOrder ->
-                showPosFormSheet = false
                 menuReceiptOrder = receiptOrder
             }
         )
